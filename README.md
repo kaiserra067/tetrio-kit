@@ -78,6 +78,8 @@ modified.
 
 **Board**
 - Grid visibility, inverted colors (white board, black lines).
+- Grid style: the game's lines or a built-in look (lines, dots, crosses, boxes, checker) in any color, or your
+  own grid image (one cell repeated, or a 1024×1024 sheet in TETR.IO's layout).
 - One-color board background, with colors picked from your current skin.
 - Black frame.
 - Placed pieces in one color, or looking exactly like garbage.
@@ -118,6 +120,9 @@ same files are inside both zips.
 - **Do other players see my skin?** No. Everything happens on your screen only.
 - **Does it change gameplay?** No. It only swaps images and sounds and hides end-of-game banners.
 - **Does it collect data?** No. No analytics, no servers; settings stay on your computer. See [PRIVACY.md](PRIVACY.md).
+- **What about holiday events?** The add-on works with TETR.IO's winter event (its festive skin, board,
+  backgrounds and sounds are replaced by yours). Snow on the stack is the game's own: turn it off in the game's
+  CONFIG with "add salt to the board", or turn the whole event look off with "i'm a grinch".
 - **Something broke after a TETR.IO update?** Turn the add-on off with the switch at the top (or "Back to
   default") and open an [issue](../../issues).
 

@@ -16,20 +16,28 @@
   try { Object.defineProperty(window, '__tskin', { value: { stats }, configurable: true }); } catch (_) { /* ignore */ }
   const WARN = (...a) => { if (logOn) console.warn('[TETR.IO Kit]', ...a); };
 
-  const RE = /\/res\/skins\/(minos|ghost)\/(tetrio|connected)(\.2x)?\.png(?:[?#]|$)/;
-  // In-game backgrounds: /res/bg/N.jpg (normal) and /res/bg/zenith/... (Quick Play floors).
-  const RE_BG = /\/res\/bg\/(?:zenith\/)?[^/?#]+\.(?:jpe?g|png|webp)(?:[?#]|$)/;
-  // Board: grid (checkered squares) and frame images
-  const RE_GRID = /\/res\/skins\/board\/generic\/grid\.png(?:[?#]|$)/;
+  // Seasonal events (e.g. the winter "frosty" event) swap the game's default piece sheet for a festive one
+  // with the same layout (unless the player turns on TETR.IO's "grinch" option). We treat it like "tetrio".
+  const RE = /\/res\/skins\/(minos|ghost)\/(tetrio|connected|frosty\d{4})(\.2x)?\.png(?:[?#]|$)/;
+  const sheetType = (t) => (/^frosty\d{4}$/.test(t) ? 'tetrio' : t);
+  // In-game backgrounds: /res/bg/N.jpg (normal), /res/bg/zenith/... (Quick Play floors) and
+  // /res/bg/snowbgs/... (winter event backgrounds).
+  const RE_BG = /\/res\/bg\/(?:zenith\/|snowbgs\/)?[^/?#]+\.(?:jpe?g|png|webp)(?:[?#]|$)/;
+  // Board: grid (checkered squares) and frame images (generic, winter event "frosty" and Quick Play)
+  const RE_GRID = /\/res\/skins\/board\/(?:generic|frosty\d{4})\/grid\.png(?:[?#]|$)/;
   const RE_BOARD_GENERIC = /\/res\/skins\/board\/generic\/board\.png(?:[?#]|$)/;
-  const RE_BOARD_ZENITH = /\/res\/skins\/board\/zenith\/(?!zenithrank)[^/?#]+\.png(?:[?#]|$)/;
+  const RE_BOARD_FROSTY = /\/res\/skins\/board\/frosty\d{4}\/board\.png(?:[?#]|$)/;
+  const RE_BOARD_ZENITH = /\/res\/skins\/board\/zenith\/(?:frosty\/)?(?!zenithrank)[^/?#]+\.png(?:[?#]|$)/;
 
   // Where the frame and the bars next to it (bar1 = left garbage bar, bar2 = right bar) sit inside the image
   // — TETR.IO's own NineSlicePlane textures: [x, y, width, height]
   const BORDER_RECTS_GENERIC = [[111, 2, 27, 18], [142, 2, 27, 18], [173, 2, 27, 18]];
+  // Frosty board: the frame is a 252x252 silver texture; the bars keep the generic places
+  const BORDER_RECTS_FROSTY = [[258, 258, 252, 252], [142, 2, 27, 18], [173, 2, 27, 18]];
   const BORDER_RECTS_ZENITH = [[689, 69, 231, 2090], [989, 69, 1220, 2110], [2278, 69, 231, 2090]];
   // The board's background (black in game; white with "invert colors")
   const BG_RECTS_GENERIC = [[2, 2, 16, 16]];
+  const BG_RECTS_FROSTY = [[258, 2, 252, 252]];
   const BG_RECTS_ZENITH = [[3163, 169, 920, 1840]];
 
   const desc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
@@ -84,15 +92,47 @@
   const toBlack = (p, i) => { p[i] = 0; p[i + 1] = 0; p[i + 2] = 0; };
   const invertRgb = (p, i) => { p[i] = 255 - p[i]; p[i + 1] = 255 - p[i + 1]; p[i + 2] = 255 - p[i + 2]; };
 
-  // Grid: multiplies its opacity by k (0 = invisible, 1 = the game's own look), optionally makes white lines black
-  const gridProcessed = (url, k, invert) => cached('grid|' + k + '|' + invert + '|' + url, async () => {
-    const img = await loadOriginal(url);
-    const [c, ctx] = toCanvas(img);
-    ctx.globalAlpha = k;
-    ctx.drawImage(img, 0, 0);
-    if (invert) mapRect(ctx, c, [0, 0, c.width, c.height], invertRgb);
-    return canvasUrl(c);
-  });
+  // Grid sheet layout (TETR.IO's own, 1024x1024): the game cuts 2x2 (and 3-wide) cell tiles out of it at
+  // x/y = 2, 190, 378 (184 px) and 566 (276 px), so each board cell is 92 px of the sheet, starting here:
+  const GRID_SHEET = 1024;
+  const GRID_CELL = 92;
+  const GRID_POS = [2, 94, 190, 282, 378, 470, 566, 658, 750];
+  // A whole grid sheet from one cell image (cell2 = every other cell, for checker patterns).
+  // Tiles always start on an even cell, so the checker parity stays right on the board.
+  const gridSheetFrom = async (cell, cell2) => {
+    const a = await loadOriginal(cell);
+    const b = cell2 && cell2 !== cell ? await loadOriginal(cell2) : a;
+    const c = document.createElement('canvas');
+    c.width = c.height = GRID_SHEET;
+    const ctx = c.getContext('2d');
+    GRID_POS.forEach((y, j) => GRID_POS.forEach((x, i) => {
+      ctx.drawImage((i + j) % 2 ? b : a, x, y, GRID_CELL, GRID_CELL);
+    }));
+    return c;
+  };
+
+  // Grid: multiplies its opacity by k (0 = invisible, 1 = the game's own look). The look comes from your own
+  // grid (a whole sheet, or a cell repeated) or the game's; then g.color paints it in one color, otherwise
+  // "invert" makes white lines black.
+  const gridProcessed = (url, k, invert, g) =>
+    cached('grid|' + k + '|' + invert + '|' + (g ? [g.color, g.sheet, g.cell, g.cell2].join('|') : '') + '|' + url, async () => {
+      const src = g && g.sheet ? await loadOriginal(g.sheet)
+        : g && g.cell ? await gridSheetFrom(g.cell, g.cell2) : await loadOriginal(url);
+      const c = document.createElement('canvas');
+      c.width = src.naturalWidth || src.width;
+      c.height = src.naturalHeight || src.height;
+      const ctx = c.getContext('2d');
+      ctx.globalAlpha = k;
+      ctx.drawImage(src, 0, 0);
+      if (g && g.color) {
+        const n = parseInt(g.color.slice(1), 16);
+        const fill = (p, i) => { p[i] = n >> 16 & 255; p[i + 1] = n >> 8 & 255; p[i + 2] = n & 255; };
+        mapRect(ctx, c, [0, 0, c.width, c.height], fill);
+      } else if (invert) {
+        mapRect(ctx, c, [0, 0, c.width, c.height], invertRgb);
+      }
+      return canvasUrl(c);
+    });
 
   // Board image: paints the frame areas black and/or changes the background (transparency kept):
   // bgColor '#rrggbb' = one color, otherwise invertRects = inverted
@@ -188,7 +228,7 @@
   });
 
   const isOurs = (url) => RE.test(url) || RE_BG.test(url) || RE_GRID.test(url) ||
-    RE_BOARD_GENERIC.test(url) || RE_BOARD_ZENITH.test(url);
+    RE_BOARD_GENERIC.test(url) || RE_BOARD_FROSTY.test(url) || RE_BOARD_ZENITH.test(url);
 
   // returns a string (now), Promise<string> (shortly) or null (leave it alone)
   const replacementFor = (url) => {
@@ -196,7 +236,8 @@
     const inv = !!(board && board.invert);
     if (RE_GRID.test(url)) {
       const k = board && typeof board.gridAlpha === 'number' ? board.gridAlpha : 1;
-      return k < 0.999 || inv ? gridProcessed(url, Math.max(0, Math.min(1, k)), inv) : null;
+      const g = board && board.grid && (board.grid.sheet || board.grid.cell || board.grid.color) ? board.grid : null;
+      return k < 0.999 || inv || g ? gridProcessed(url, Math.max(0, Math.min(1, k)), inv, g) : null;
     }
     const black = !!(board && board.blackBorder);
     const bgColor = board && board.bgColor;
@@ -204,15 +245,20 @@
       return black || inv || bgColor
         ? boardProcessed(url, black && BORDER_RECTS_GENERIC, inv && BG_RECTS_GENERIC, BG_RECTS_GENERIC, bgColor) : null;
     }
+    if (RE_BOARD_FROSTY.test(url)) {
+      return black || inv || bgColor
+        ? boardProcessed(url, black && BORDER_RECTS_FROSTY, inv && BG_RECTS_FROSTY, BG_RECTS_FROSTY, bgColor) : null;
+    }
     if (RE_BOARD_ZENITH.test(url)) {
       return black || inv || bgColor
         ? boardProcessed(url, black && BORDER_RECTS_ZENITH, inv && BG_RECTS_ZENITH, BG_RECTS_ZENITH, bgColor) : null;
     }
     const m = RE.exec(url);
     if (!m) return null;
+    const type = sheetType(m[2]);
     const part = skin && skin[m[1]];
-    const own = part && part.type === m[2] ? (m[3] ? (part.uhd || part.hd) : (part.hd || part.uhd)) : null;
-    if (garbage && m[1] === 'minos' && m[2] === 'tetrio') return garbageSheet(own || url, url);
+    const own = part && part.type === type ? (m[3] ? (part.uhd || part.hd) : (part.hd || part.uhd)) : null;
+    if (garbage && m[1] === 'minos' && type === 'tetrio') return garbageSheet(own || url, url);
     return own;
   };
 
@@ -365,8 +411,25 @@
     return rec.cells.get(key) || rec.seen;
   };
 
+  // Winter event: the snow caps drawn on top of the stack are tagged with __mino too (so they fade with
+  // invisible modes). They are not blocks: leave them alone. Recognized by their image (/res/…snowcaps….png).
+  const snowcapSheets = new WeakMap(); // BaseTexture -> bool
+  const isSnowcap = (sprite) => {
+    const bt = sprite.texture && sprite.texture.baseTexture;
+    if (!bt) return false;
+    let v = snowcapSheets.get(bt);
+    if (v === undefined) {
+      const r = bt.resource;
+      const ids = [].concat(bt.textureCacheIds || [], r && r.url ? [r.url] : [], r && r.source && r.source.src ? [r.source.src] : []);
+      v = ids.some((u) => /snowcaps/i.test(String(u)));
+      snowcapSheets.set(bt, v);
+    }
+    return v;
+  };
+
   const recolor = (sprite, mino) => {
     if (!sprite || !mino || !board || !board.stack) return;
+    if (isSnowcap(sprite)) return;
     const st = board.stack;
     const isGarbage = mino === 'gb' || mino === 'gbd';
     if (mino === 'gb') rememberGarbage(sprite);
@@ -678,7 +741,8 @@
             audioCtx = this.context;
             decodeAllSfx();
           }
-          const name = atlasSoundName(this, offset, duration);
+          // Winter event variants (damage_small_snowy, floor_snowy…) count as the normal sound
+          const name = (atlasSoundName(this, offset, duration) || '').replace(/_snowy$/, '') || null;
           const cm = name && /^combo_(\d+)(_power)?$/.exec(name);
           if (cm) applyCombo(this.context, Number(cm[1]), !!cm[2]);
           if (name && DROP_SOUNDS.has(name)) trackDrop(this);

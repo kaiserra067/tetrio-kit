@@ -212,6 +212,7 @@
   button.gstyle span { display: flex; flex-direction: column; min-width: 0; }
   button.gstyle b { font-weight: 600; font-size: 12px; }
   button.gstyle small { color: var(--muted); font-size: 11px; }
+  .gridStyles button.gstyle canvas { width: 66px; height: 33px; }
   .customColor { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; cursor: pointer; }
   .customColor input { width: 24px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 5px; background: none; cursor: pointer; }
 
@@ -569,6 +570,24 @@
       </div>
     </div>
     <div class="hint">0% hides the squares completely. Multiplied by the "grid visibility" setting in the game's CONFIG.</div>
+    <div class="field">
+      <label>Grid style</label>
+      <div class="gstyles gridStyles" id="gridStyles"><!-- style buttons are created in board.js --></div>
+    </div>
+    <label class="drop" id="gridDrop" style="margin-top: 8px;">
+      <strong>+ Upload your own grid</strong>
+      One square image, repeated in every cell (PNG with transparency works best), or a 1024×1024 sheet in TETR.IO's grid layout. Click or drag and drop.
+      <input type="file" id="gridFile" accept="image/*">
+    </label>
+    <div class="colorRow" id="gridColors">
+      <span>Grid color <small>(the game's and built-in styles)</small></span>
+      <button type="button" class="swatch none" id="gridColorOff" title="White (the game's own)"></button>
+      <!-- color buttons are created in board.js -->
+      <label class="customColor" title="Pick your own color">
+        <input type="color" id="gridCustom" value="#ffffff"> Custom
+      </label>
+    </div>
+    <div class="hint">How bright the grid looks still follows "grid visibility" in the game's CONFIG (10% by default); raise it there if your grid is hard to see. Uploaded grids keep their own colors. Also replaces the winter event grid.</div>
     <label class="switch" style="margin-top: 12px;"><input type="checkbox" id="invertColors"> Invert colors (white background, black lines)</label>
     <div class="hint">Transparency stays the same. When on, text on the board gets a black outline so it reads on white.</div>
     <div class="colorRow" id="bgColors">

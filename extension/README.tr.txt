@@ -56,6 +56,10 @@ Kullanım
   "use custom background image" açıksa oyun kendi linklerini kullanır, eklentininki devreye girmez.
 - Tahta sekmesi:
   * Grid: arkadaki dama kareleri kaydırıcıyla soldur (%0 = tamamen kaybolur). Dış çerçeve etkilenmez.
+  * Grid stili: oyunun kendi çizgileri ya da hazır bir görünüm (çizgiler, noktalar, artılar, kutular, dama),
+    istediğin renkte. Kendi grid'ini de yükleyebilirsin: her hücrede tekrarlanan tek bir kare resim ya da
+    TETR.IO'nun grid düzeninde 1024x1024 bir sayfa. Parlaklık yine oyunun CONFIG'indeki "grid visibility"
+    ayarına bağlıdır (varsayılan %10).
   * Renkleri ters çevir: tahtanın zemini beyaz, grid çizgileri siyah olur; saydamlıklar aynı kalır.
     Oyunun yazıları (geri sayım, GO!, QUAD, COMBO…) beyazda okunsun diye siyah kenarla çizilir.
   * Zemin rengi: tahtanın zeminini tek renge boyar. Renk düğmeleri kullandığın skin'in renkleridir

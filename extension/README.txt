@@ -56,6 +56,9 @@ Usage
   custom background image" is on in the game, the game uses its own links and the add-on's image is ignored.
 - Board tab:
   * Grid: fade the checkered squares with the slider (0% = gone). The outer frame isn't affected.
+  * Grid style: the game's own lines, or a built-in look (lines, dots, crosses, boxes, checker), in any color.
+    You can also upload your own grid: one square image repeated in every cell, or a 1024x1024 sheet in
+    TETR.IO's grid layout. Brightness still follows "grid visibility" in the game's CONFIG (10% by default).
   * Invert colors: the board background turns white and the grid lines black; opacities stay the same.
     The game's text (countdown, GO!, QUAD, COMBO…) gets a black outline so it reads on white.
   * Background color: paints the board's background in one color. The swatches are the colors of the skin

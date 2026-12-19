@@ -1,6 +1,7 @@
 // "Board" tab: grid opacity, background color, black frame, placed pieces.
 // Settings are kept in chrome.storage.local.board:
 // { gridAlpha: 0..1, invert: bool, blackBorder: bool, bgColor: '#rrggbb' | null,
+//   grid: { style, color, cell, cell2, custom, customSheet },
 //   stack: { enabled, color, edge, keepGarbage, asGarbage } }
 (() => {
   const STACK_COLORS = [
@@ -13,6 +14,9 @@
     invert: false,
     blackBorder: false,
     bgColor: null,
+    // Grid look: style 'default' (the game's) / built-in id / 'custom'; cell(+cell2) = the built-in style's cell
+    // image; custom = your uploaded cell (92 px) or whole 1024 sheet (customSheet); color = '#rrggbb' or null (white)
+    grid: { style: 'default', color: null, cell: null, cell2: null, custom: null, customSheet: false },
     stack: { enabled: false, color: '#000000', edge: true, keepGarbage: true, asGarbage: false }
   };
   // Cells of the skin sheet: Z L O S I / J T hold garbage dark-garbage
@@ -135,7 +139,207 @@
   // New skin selected: offer its colors
   chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && ch.skin) buildBgSwatches(); });
 
+  // ---- Grid style
+  // TETR.IO's grid sheet repeats one 92 px cell (see inject.js); built-in looks are drawn here in white and painted
+  // in the grid color in the game. Lines on a cell's edge are shared with the next cell, so each cell draws half.
+  const CELL = 92;
+  const GRID_COLORS = [
+    ['#5dbbd3', 'Cyan'], ['#4a6fc7', 'Blue'], ['#9460c2', 'Purple'], ['#d9545b', 'Red'],
+    ['#e3c24f', 'Yellow'], ['#5db35f', 'Green'], ['#a3a9b4', 'Gray'], ['#000000', 'Black']
+  ];
+  const corners = [[0, 0], [CELL, 0], [0, CELL], [CELL, CELL]];
+  const GRID_STYLES = [
+    { id: 'default', name: 'Game', sub: 'the game\'s own' },
+    {
+      id: 'lines', name: 'Lines', sub: 'thin',
+      draw: (x) => { x.fillRect(0, 0, CELL, 2); x.fillRect(0, CELL - 2, CELL, 2); x.fillRect(0, 0, 2, CELL); x.fillRect(CELL - 2, 0, 2, CELL); }
+    },
+    {
+      id: 'dots', name: 'Dots', sub: 'at corners',
+      draw: (x) => { for (const [a, b] of corners) { x.beginPath(); x.arc(a, b, 7, 0, Math.PI * 2); x.fill(); } }
+    },
+    {
+      id: 'cross', name: 'Crosses', sub: 'at corners',
+      draw: (x) => {
+        const L = 16, T = 2;
+        for (const [a, b] of corners) {
+          x.fillRect(a ? CELL - L : 0, b ? CELL - T : 0, L, T);
+          x.fillRect(a ? CELL - T : 0, b ? CELL - L : 0, T, L);
+        }
+      }
+    },
+    {
+      id: 'boxes', name: 'Boxes', sub: 'one per cell',
+      draw: (x) => { x.lineWidth = 4; x.beginPath(); if (x.roundRect) x.roundRect(12, 12, CELL - 24, CELL - 24, 10); else x.rect(12, 12, CELL - 24, CELL - 24); x.stroke(); }
+    },
+    { id: 'checker', name: 'Checker', sub: 'every other cell', draw: (x) => x.fillRect(0, 0, CELL, CELL), skipOther: true },
+    { id: 'custom', name: 'Yours', sub: 'uploaded' }
+  ];
+  const styleById = (id) => GRID_STYLES.find((s) => s.id === id) || GRID_STYLES[0];
+
+  const newCanvas = (w, h = w) => {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    return c;
+  };
+  // [cell, other cell] canvases of a built-in style, in white
+  const styleCells = (st) => {
+    const a = newCanvas(CELL);
+    const x = a.getContext('2d');
+    x.fillStyle = x.strokeStyle = '#ffffff';
+    st.draw(x);
+    return [a, st.skipOther ? newCanvas(CELL) : a];
+  };
+  const tinted = (src, color) => {
+    const c = newCanvas(src.width, src.height);
+    const x = c.getContext('2d');
+    x.drawImage(src, 0, 0);
+    x.globalCompositeOperation = 'source-in';
+    x.fillStyle = color;
+    x.fillRect(0, 0, c.width, c.height);
+    return c;
+  };
+  const imageFrom = (url) => new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('image'));
+    img.src = url;
+  });
+
+  // Small preview: 6x3 cells on a dark board
+  async function drawGridPreview(cv, st) {
+    const S = 22, x = cv.getContext('2d');
+    x.fillStyle = '#0d1017';
+    x.fillRect(0, 0, cv.width, cv.height);
+    const color = board.grid.color || '#ffffff';
+    let a, b;
+    if (st.id === 'custom') {
+      if (!board.grid.custom) return;
+      const img = await imageFrom(board.grid.custom).catch(() => null);
+      if (!img) return;
+      if (board.grid.customSheet) { // the sheet's first 6x3 cells
+        x.drawImage(img, 2, 2, 6 * CELL, 3 * CELL, 0, 0, 6 * S, 3 * S);
+        return;
+      }
+      a = b = img;
+    } else {
+      [a, b] = styleCells(st.id === 'default' ? styleById('lines') : st);
+      a = tinted(a, color);
+      b = b === a ? a : tinted(b, color);
+    }
+    x.globalAlpha = st.id === 'custom' ? 1 : 0.75;
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 6; i++) x.drawImage((i + j) % 2 ? b : a, i * S, j * S, S, S);
+    x.globalAlpha = 1;
+  }
+
+  const gridRow = $('gridStyles');
+  function renderGridStyles() {
+    gridRow.innerHTML = '';
+    for (const st of GRID_STYLES) {
+      if (st.id === 'custom' && !board.grid.custom) continue;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'gstyle';
+      b.classList.toggle('active', board.grid.style === st.id);
+      const cv = newCanvas(132, 66);
+      const txt = document.createElement('span');
+      const nm = document.createElement('b');
+      nm.textContent = st.name;
+      const sub = document.createElement('small');
+      sub.textContent = st.id === 'custom' && board.grid.customSheet ? 'uploaded sheet' : st.sub;
+      txt.append(nm, sub);
+      b.append(cv, txt);
+      b.addEventListener('click', () => setGridStyle(st.id));
+      gridRow.appendChild(b);
+      drawGridPreview(cv, st);
+    }
+  }
+
+  const gridColorRow = $('gridColors');
+  const gridCustomLabel = gridColorRow.querySelector('.customColor');
+  for (const [hex, label] of GRID_COLORS) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'swatch';
+    b.title = label;
+    b.dataset.color = hex;
+    b.style.background = hex;
+    if (hex === '#000000') b.style.boxShadow = 'inset 0 0 0 1px #555';
+    b.addEventListener('click', () => setGridColor(hex));
+    gridColorRow.insertBefore(b, gridCustomLabel);
+  }
+  function renderGridColor() {
+    const cur = board.grid.color;
+    $('gridColorOff').classList.toggle('active', !cur);
+    gridColorRow.querySelectorAll('.swatch[data-color]').forEach((b) => b.classList.toggle('active', b.dataset.color === cur));
+    if (cur) $('gridCustom').value = cur;
+  }
+
+  async function setGridStyle(id) {
+    const st = styleById(id);
+    const g = board.grid;
+    if (st.id === 'custom' && !g.custom) return;
+    g.style = st.id;
+    if (st.draw) {
+      const [a, b] = styleCells(st);
+      g.cell = a.toDataURL('image/png');
+      g.cell2 = b === a ? null : b.toDataURL('image/png');
+    } else {
+      g.cell = g.cell2 = null;
+    }
+    renderGridStyles();
+    await save(st.id === 'default' ? 'The grid goes back to the game\'s own lines. Reload the TETR.IO tab.'
+      : 'Grid style saved. Reload the TETR.IO tab.');
+  }
+  async function setGridColor(hex) {
+    const v = hex ? hex.toLowerCase() : null;
+    board.grid.color = v === '#ffffff' ? null : v;
+    renderGridColor();
+    renderGridStyles();
+    await save(board.grid.color ? 'Grid color saved. Reload the TETR.IO tab.' : 'The grid goes back to white. Reload the TETR.IO tab.');
+  }
+  $('gridColorOff').addEventListener('click', () => setGridColor(null));
+  $('gridCustom').addEventListener('change', (e) => setGridColor(e.target.value));
+
+  // Upload: a 1024 (or 2048) square = a whole sheet in TETR.IO's layout; anything else = one cell
+  // (its middle square is used, scaled to 92 px)
+  async function handleGridFile(file) {
+    $('gridFile').value = '';
+    if (!file) return;
+    let bmp;
+    try {
+      bmp = await createImageBitmap(file);
+    } catch (_) {
+      setMsg('Couldn\'t read that image.', 'err');
+      return;
+    }
+    const w = bmp.width, h = bmp.height;
+    const sheet = w === h && (w === 1024 || w === 2048);
+    const out = newCanvas(sheet ? 1024 : CELL);
+    const x = out.getContext('2d');
+    x.imageSmoothingQuality = 'high';
+    const s = Math.min(w, h);
+    x.drawImage(bmp, (w - s) / 2, (h - s) / 2, s, s, 0, 0, out.width, out.height);
+    bmp.close && bmp.close();
+    board.grid.custom = out.toDataURL('image/png');
+    board.grid.customSheet = sheet;
+    board.grid.style = 'custom';
+    board.grid.cell = board.grid.cell2 = null;
+    renderGridStyles();
+    await save(sheet ? 'Your grid sheet was saved. Reload the TETR.IO tab.' : 'Your grid was saved. Reload the TETR.IO tab.');
+  }
+  (() => {
+    const label = $('gridDrop');
+    $('gridFile').addEventListener('change', () => handleGridFile($('gridFile').files[0]));
+    ['dragenter', 'dragover'].forEach((ev) => label.addEventListener(ev, (e) => { e.preventDefault(); label.classList.add('drag'); }));
+    ['dragleave', 'drop'].forEach((ev) => label.addEventListener(ev, (e) => { e.preventDefault(); label.classList.remove('drag'); }));
+    label.addEventListener('drop', (e) => handleGridFile(e.dataTransfer.files[0]));
+  })();
+
   function render() {
+    renderGridStyles();
+    renderGridColor();
     const pct = Math.round((board.gridAlpha ?? 1) * 100);
     $('gridAlpha').value = pct;
     $('gridAlphaOut').textContent = pct + '%';
@@ -203,7 +407,11 @@
 
   chrome.storage.local.get('board').then(({ board: saved }) => {
     if (saved) {
-      board = { ...structuredClone(DEFAULTS), ...saved, stack: { ...DEFAULTS.stack, ...(saved.stack || {}) } };
+      board = {
+        ...structuredClone(DEFAULTS), ...saved,
+        grid: { ...DEFAULTS.grid, ...(saved.grid || {}) },
+        stack: { ...DEFAULTS.stack, ...(saved.stack || {}) }
+      };
     }
     render();
     buildBgSwatches();
