@@ -340,9 +340,9 @@
   .lfCard img { width: 40px; height: 40px; }
   .lfCard h2 { margin: 6px 0 2px; font: 600 20px/1.1 var(--display); letter-spacing: .3px; }
   .lfAsk { margin: 0 0 14px; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
-  .lfList { display: grid; gap: 7px; }
+  .lfList { display: grid; gap: 6px; }
   .lfList button {
-    display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; cursor: pointer;
+    display: flex; align-items: center; justify-content: space-between; padding: 9px 14px; cursor: pointer;
     background: var(--tile); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius-m);
     font: 600 15px/1 var(--display); transition: border-color .12s, transform .12s;
   }
@@ -357,13 +357,15 @@
   <div class="lfCard">
     <img src="icon48.png" alt="">
     <h2 id="lfTitle">TETR.IO Kit</h2>
-    <p class="lfAsk">Choose your language · Dilini seç · Sprache wählen<br>Выбери язык · 选择语言</p>
+    <p class="lfAsk">Choose your language · Dilini seç · Sprache wählen<br>Выбери язык · 选择语言 · 言語を選択 · 언어 선택</p>
     <div class="lfList">
       <button type="button" data-lang="tr"><span>Türkçe</span><small></small></button>
       <button type="button" data-lang="en"><span>English</span><small></small></button>
       <button type="button" data-lang="de"><span>Deutsch</span><small></small></button>
       <button type="button" data-lang="ru"><span>Русский</span><small></small></button>
       <button type="button" data-lang="zh"><span>中文</span><small></small></button>
+      <button type="button" data-lang="ja"><span>日本語</span><small></small></button>
+      <button type="button" data-lang="ko"><span>한국어</span><small></small></button>
     </div>
     <p class="lfNote" id="lfNote"></p>
   </div>
@@ -735,6 +737,8 @@
         <option value="de">Deutsch</option>
         <option value="ru">Русский</option>
         <option value="zh">中文</option>
+        <option value="ja">日本語</option>
+        <option value="ko">한국어</option>
       </select>
     </div>
     <div class="hint">Auto: your browser's language (Windows' language on desktop).</div>

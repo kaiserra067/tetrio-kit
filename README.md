@@ -4,7 +4,7 @@ Custom skins, ghost styles, board colors, backgrounds, garbage blocks and sound 
 [TETR.IO](https://tetr.io) — in your browser **and** in TETR.IO Desktop.
 
 Visual and audio changes only: the game's mechanics are not touched, and other players don't see your skin.
-Languages: English · Türkçe · Deutsch · Русский · 中文 (asked on first run). **[Türkçe ↓](#türkçe)**
+Languages: English · Türkçe · Deutsch · Русский · 中文 · 日本語 · 한국어 (asked on first run). **[Türkçe ↓](#türkçe)**
 
 <p>
   <img src="docs/screenshots/skin-tab.png" width="240" alt="Skin tab">

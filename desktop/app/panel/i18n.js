@@ -1,14 +1,14 @@
 // Language support: the panel's source language is English; this file translates on-screen text into the chosen language.
-// Translations live in i18n-data.js: each row is [English, Türkçe, Deutsch, Русский, 中文].
+// Translations live in i18n-data.js: each row is [English, Türkçe, Deutsch, Русский, 中文, 日本語, 한국어].
 //  - Plain text pieces (text nodes) and title / placeholder / aria-label are matched exactly.
 //  - Paragraphs whose only child elements are inline tags (bold/italic/code…) are translated whole (innerHTML).
 //  - Rows containing {0}, {1}… are patterns: messages shown later ("…" selected etc.) are matched against them;
 //    the piece captured by a placeholder is translated too, if possible.
 // Text added later (MutationObserver) is translated as well. Language: More > Language.
 (() => {
-  const CODES = ['en', 'tr', 'de', 'ru', 'zh'];
+  const CODES = ['en', 'tr', 'de', 'ru', 'zh', 'ja', 'ko'];
   const SRC = 'en'; // the language the panel is written in
-  const NAMES = { tr: 'Türkçe', en: 'English', de: 'Deutsch', ru: 'Русский', zh: '中文' };
+  const NAMES = { tr: 'Türkçe', en: 'English', de: 'Deutsch', ru: 'Русский', zh: '中文', ja: '日本語', ko: '한국어' };
   const ROWS = window.TSKIN_I18N || [];
   const norm = (s) => String(s).replace(/\s+/g, ' ').trim();
   const INLINE = new Set(['B', 'I', 'EM', 'STRONG', 'CODE', 'SMALL', 'BR', 'KBD', 'A', 'U', 'SUB', 'SUP']);
@@ -199,7 +199,9 @@
     en: ['suggested', 'You can change it any time under More › Language.'],
     de: ['empfohlen', 'Du kannst sie jederzeit unter Mehr › Sprache ändern.'],
     ru: ['рекомендуем', 'Сменить можно в любой момент: Ещё › Язык.'],
-    zh: ['推荐', '之后可随时在 更多 › 语言 中更改。']
+    zh: ['推荐', '之后可随时在 更多 › 语言 中更改。'],
+    ja: ['おすすめ', 'あとからいつでも その他 › 言語 で変更できます。'],
+    ko: ['추천', '나중에 언제든지 더보기 › 언어에서 바꿀 수 있습니다.']
   };
   const askFirst = () => {
     const box = document.getElementById('langFirst');

@@ -112,7 +112,7 @@ if (CURSOR_FIX) app.commandLine.appendSwitch('disable-direct-composition');
 
 // ---------------------------------------------------------------- language (window and dialog texts)
 // In the panel: More > Language. "auto" = Windows' language; English if it isn't supported.
-const LANGS = ['tr', 'en', 'de', 'ru', 'zh'];
+const LANGS = ['tr', 'en', 'de', 'ru', 'zh', 'ja', 'ko'];
 let langPref = STARTUP.lang || 'auto';
 const sysLocale = () => { try { return app.getSystemLocale() || app.getLocale() || ''; } catch (_) { return ''; } };
 const uiLang = () => {
@@ -162,6 +162,34 @@ const TXT = {
     'TETR.IO не найден (resources\\tetrio.asar).\n\nВ папке resources переименуй файл app.asar в tetrio.asar, а папку app.asar.unpacked — в tetrio.asar.unpacked. (Если TETR.IO обновился, сделай то же с новым app.asar.)',
     '找不到 TETR.IO（resources\\tetrio.asar）。\n\n请在 resources 文件夹中将 app.asar 文件重命名为 tetrio.asar，将 app.asar.unpacked 文件夹重命名为 tetrio.asar.unpacked。（如果 TETR.IO 已更新，请对新的 app.asar 做同样操作。）']
 };
+// Japanese and Korean, appended in LANGS order
+const TXT_JA_KO = {
+  app: ['TETR.IO Kit', 'TETR.IO Kit'],
+  panelTitle: ['TETR.IO Kit — 設定', 'TETR.IO Kit — 설정'],
+  f9hint: ['TETR.IO Kit: 設定は F9', 'TETR.IO Kit: 설정은 F9'],
+  ingame: ['いま試合中です。', '지금 경기 중입니다.'],
+  ingameDetail: ['再読み込みすると試合から落ちます(Tetra League ではペナルティの可能性があります)。それでも再読み込みしますか?',
+    '새로고침하면 경기에서 나가게 됩니다 (Tetra League에서는 페널티를 받을 수 있습니다). 그래도 새로고침할까요?'],
+  reload: ['再読み込み', '새로고침'],
+  cancel: ['キャンセル', '취소'],
+  exportTitle: ['設定をエクスポート', '설정 내보내기'],
+  exportFilter: ['設定のバックアップ', '설정 백업'],
+  panelMissing: ['設定パネルが見つかりません(resources\\app\\panel)。app フォルダをもう一度ドラッグしてください。',
+    '설정 패널을 찾을 수 없습니다 (resources\\app\\panel). app 폴더를 다시 끌어 넣으세요.'],
+  saved: ['設定を保存しました。', '설정을 저장했습니다.'],
+  savedDetail: ['変更をゲームに反映するため TETR.IO を再読み込みしますか?(試合中なら「後で」を選んでください。次回起動時にも読み込まれます。)',
+    '변경 사항을 게임에서 보려면 TETR.IO를 새로고침할까요? (경기 중이라면 "나중에"를 고르세요. 다음 실행 때도 적용됩니다.)'],
+  now: ['今すぐ再読み込み', '지금 새로고침'],
+  later: ['後で', '나중에'],
+  uninstTitle: ['アドオンをアンインストール', '애드온 제거'],
+  uninstMsg: ['TETR.IO Desktop からアドオンを削除しますか?', 'TETR.IO Desktop에서 애드온을 제거할까요?'],
+  uninstDetail: ['TETR.IO が閉じ、アドオンが削除され、TETR.IO がアドオンなし(元の状態)で再び開きます。設定と保存したスキンは削除されず、再インストールすると戻ります。',
+    'TETR.IO가 닫히고 애드온이 삭제된 뒤 TETR.IO가 애드온 없이 (원래 상태로) 다시 열립니다. 설정과 저장한 스킨은 삭제되지 않으며 다시 설치하면 돌아옵니다.'],
+  remove: ['アンインストール', '제거'],
+  asarMissing: ['TETR.IO が見つかりません(resources\\tetrio.asar)。\n\nresources フォルダで、ファイル app.asar の名前を tetrio.asar に、フォルダ app.asar.unpacked の名前を tetrio.asar.unpacked に変えてください。(TETR.IO が更新された場合は、新しい app.asar にも同じことをしてください。)',
+    'TETR.IO를 찾을 수 없습니다 (resources\\tetrio.asar).\n\nresources 폴더에서 파일 app.asar의 이름을 tetrio.asar로, 폴더 app.asar.unpacked의 이름을 tetrio.asar.unpacked로 바꾸세요. (TETR.IO가 업데이트됐다면 새 app.asar에도 똑같이 하세요.)']
+};
+for (const k of Object.keys(TXT)) TXT[k].push(...(TXT_JA_KO[k] || []));
 const T = (key) => { const r = TXT[key]; return r ? r[LANGS.indexOf(uiLang())] || r[0] : key; };
 
 let cache = null; // { key, value }

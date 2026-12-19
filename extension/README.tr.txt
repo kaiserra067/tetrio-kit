@@ -114,7 +114,7 @@ Kullanım
   sesler, tahta, oyun) tek bir dosyaya kaydeder (tetrio-kit-backup-TARİH.json). "İçe aktar" ile o dosyayı
   seç; ne olduğu gösterilir, "Uygula"ya basınca şimdiki ayarların yedektekilerle değişir. Yedek dosyası
   Brave'deki eklentiyle TETR.IO Desktop arasında da taşınabilir.
-- Dil: eklenti ilk açıldığında önce dil sorulur (Türkçe, English, Deutsch, Русский, 中文; tarayıcının dili
+- Dil: eklenti ilk açıldığında önce dil sorulur (Türkçe, English, Deutsch, Русский, 中文, 日本語, 한국어; tarayıcının dili
   "önerilen" olarak işaretli, Esc = Auto). Brave'e ilk kurulduğunda panel kendiliğinden büyük pencerede açılır;
   TETR.IO Desktop'ta ilk açılışta ayar penceresi kendiliğinden açılıp dili sorar. Sonra istediğin zaman
   Diğer sekmesi > "Dil"den değiştirebilirsin. "Auto" tarayıcının dilini kullanır (masaüstünde Windows'un

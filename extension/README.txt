@@ -8,7 +8,7 @@ TETR.IO Kit (formerly TETR.IO Skin Yükleyici) — Install (Brave / Chrome / Edg
 5. Pin the add-on to the toolbar (puzzle icon > pin).
 
 On first install the panel opens in a large window and asks for your language first (English, Türkçe,
-Deutsch, Русский, 中文; your browser's language is marked "suggested", Esc = Auto). You can change it any
+Deutsch, Русский, 中文, 日本語, 한국어; your browser's language is marked "suggested", Esc = Auto). You can change it any
 time under More > "Language". "Auto" uses the browser's language (Windows' language on desktop) and falls
 back to English.
 
