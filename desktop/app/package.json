@@ -1,0 +1,7 @@
+{
+  "name": "tetrio-desktop",
+  "version": "11.0.0",
+  "private": true,
+  "description": "TETR.IO Kit for TETR.IO Desktop. This folder goes into the app's resources folder; it starts the real app (tetrio.asar) unchanged.",
+  "main": "main.js"
+}

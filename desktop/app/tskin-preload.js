@@ -1,0 +1,60 @@
+// TETR.IO Kit — runs on every page load, before the game's code (added by main.js).
+// In TETR.IO Desktop page isolation is off (contextIsolation: false): this code runs in the same world as the game.
+// As a sandboxed preload it can't read files; it asks main.js for the settings and the add-on's code.
+(() => {
+  if (typeof location === 'undefined' || location.hostname !== 'tetr.io') return; // loading / error screen
+  const { ipcRenderer } = require('electron');
+  const log = (m) => { try { ipcRenderer.send('tskin:log', m); } catch (_) { /* ignore */ } };
+
+  let boot = null;
+  try { boot = ipcRenderer.sendSync('tskin:boot'); } catch (e) { log('could not get settings: ' + e.message); }
+  if (!boot || !boot.inject) return;
+
+  // (Ad blocking is done in main.js, at the network level.)
+
+  // Pass the settings to the add-on (what bridge.js does in the browser). inject.js adds styles to the page
+  // when the settings arrive, so we don't send them before the page root exists.
+  const whenRoot = (fn) => {
+    if (document.documentElement) return fn();
+    const mo = new MutationObserver(() => {
+      if (!document.documentElement) return;
+      mo.disconnect();
+      fn();
+    });
+    mo.observe(document, { childList: true });
+  };
+  const send = () => whenRoot(() => document.dispatchEvent(new CustomEvent('tskin:data', { detail: boot.payload })));
+  document.addEventListener('tskin:request', send);
+
+  try {
+    (0, eval)(boot.inject + '\n//# sourceURL=tetrio-skin/inject.js'); // run in the page's global scope
+    log('add-on loaded, version ' + boot.version);
+  } catch (e) {
+    log('inject.js failed: ' + e.message);
+    return;
+  }
+
+  // "F9 for settings" reminder in the corner during the first few launches
+  try {
+    const n = Number(localStorage.getItem('tskinF9Hint')) || 0;
+    if (n < 3) {
+      localStorage.setItem('tskinF9Hint', String(n + 1));
+      window.addEventListener('DOMContentLoaded', () => {
+        const d = document.createElement('div');
+        d.textContent = boot.hint || 'TETR.IO Kit: F9 for settings';
+        d.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:2147483647;pointer-events:none;' +
+          'background:rgba(18,18,26,.92);color:#fff;font:600 14px sans-serif;padding:10px 14px;' +
+          'border-radius:8px;border:1px solid #7a6cf0;transition:opacity .6s';
+        document.body.appendChild(d);
+        setTimeout(() => { d.style.opacity = '0'; setTimeout(() => d.remove(), 700); }, 8000);
+      });
+    }
+  } catch (_) { /* ignore */ }
+
+  // To check it works: write the counters to the log after a while
+  const dump = (when) => {
+    try { log(when + ' counters: ' + JSON.stringify(window.__tskin && window.__tskin.stats)); } catch (_) { /* ignore */ }
+  };
+  setTimeout(() => dump('15 s'), 15000);
+  setTimeout(() => dump('2 min'), 120000);
+})();

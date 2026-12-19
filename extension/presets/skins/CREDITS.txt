@@ -1,0 +1,39 @@
+Community skins — sources and licenses
+======================================
+
+The skin sheets in this folder were made from the openly licensed art below. The blocks were
+arranged in TETR.IO's skin layout (Z L O S I / J T hold garbage dark-garbage); some were recolored
+(noted below). The rights to the original art belong to their authors.
+
+bevel.png, glossy.png, sticker.png
+  Source : "Puzzle Pack II" — Kenney (www.kenney.nl)
+  URL    : https://opengameart.org/content/puzzle-pack-2-795-assets
+  License: CC0 1.0 (public domain) — https://creativecommons.org/publicdomain/zero/1.0/
+  Changes: the gray tiles (tileGrey_01, _13, _49) were recolored for each piece.
+
+marble.png, stone-wall.png
+  Source : "Pixel Platformer Blocks" — Kenney (www.kenney.nl)
+  URL    : https://opengameart.org/content/pixel-platformer-blocks
+  License: CC0 1.0 — https://creativecommons.org/publicdomain/zero/1.0/
+  Changes: the marble tiles (tile_0004, tile_0016) were recolored for each piece.
+
+cute.png
+  Source : "Tetris-like Tiles" — antony_morar
+  URL    : https://opengameart.org/content/tetris-like-tiles
+  License: CC BY 4.0 — https://creativecommons.org/licenses/by/4.0/
+  Changes: the tiles were scaled down and rearranged; the hold and garbage blocks are the yellow
+  tile turned into gray tones.
+
+watercolor.png
+  Source : "Colored Blocks - sketchy" — TinyWorlds
+  URL    : https://opengameart.org/content/colored-blocks-sketchy
+  License: CC0 1.0 — https://creativecommons.org/publicdomain/zero/1.0/
+  Changes: the yellow block was made by shifting the hue of the orange block.
+
+retro-console.png
+  Source : "NES-style tetromino game art" — devurandom
+  URL    : https://opengameart.org/content/nes-style-tetromino-game-art
+  License: CC0 1.0 — https://creativecommons.org/publicdomain/zero/1.0/
+  Changes: a single block pattern was painted in two tones for each piece.
+
+"Tetris" is a trademark; these skins have no official connection to Tetris or TETR.IO.

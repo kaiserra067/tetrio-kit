@@ -1,0 +1,40 @@
+{
+  "manifest_version": 3,
+  "name": "TETR.IO Kit",
+  "default_locale": "en",
+  "version": "1.10.0",
+  "description": "__MSG_extDesc__",
+  "icons": {
+    "16": "icon16.png",
+    "32": "icon32.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  },
+  "permissions": ["storage", "unlimitedStorage", "declarativeNetRequest"],
+  "host_permissions": ["https://tetr.io/*"],
+  "background": { "service_worker": "background.js" },
+  "declarative_net_request": {
+    "rule_resources": [{ "id": "ads", "enabled": false, "path": "adblock-rules.json" }]
+  },
+  "action": {
+    "default_title": "TETR.IO Kit",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icon16.png",
+      "32": "icon32.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://tetr.io/*"],
+      "js": ["inject.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://tetr.io/*"],
+      "js": ["payload.js", "bridge.js"],
+      "run_at": "document_start"
+    }
+  ]
+}
