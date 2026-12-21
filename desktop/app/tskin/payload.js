@@ -3,7 +3,7 @@
 //   - browser extension, bridge.js: build(get) — get(keys) reads chrome.storage (returns a Promise)
 //   - TETR.IO Desktop, desktop/app/main.js: buildFrom(settings) — the whole exported settings file
 (() => {
-  const KEYS = ['master', 'skin', 'bg', 'board', 'sfx', 'game', 'ghostColor', 'ghostOurs', 'garbage'];
+  const KEYS = ['master', 'skin', 'bg', 'board', 'sfx', 'game', 'ghostColor', 'ghostOurs', 'garbage', 'music'];
 
   // Sound entries that were changed, and the ids of the files they use
   const sfxUsage = (sfx) => {
@@ -36,6 +36,28 @@
       if (url) files[id] = { url, name: sfx.files[id].name };
     }
     return { map: u.map, files, duck: sfx.duck !== false };
+  };
+
+  // Music (the "music" key): only the light settings go to the game. The files themselves (musf_<id>) are large;
+  // inject.js asks for one when the game wants to play it (bridge.js / the desktop preload answer).
+  const pickMusic = (m) => {
+    if (!m || !m.enabled || !m.files) return null;
+    const files = {};
+    for (const [id, f] of Object.entries(m.files)) {
+      if (!f) continue;
+      files[id] = { lufs: typeof f.lufs === 'number' ? f.lufs : null, vol: typeof f.vol === 'number' ? f.vol : 1 };
+    }
+    const mode = m.mode === 'replace' ? 'replace' : 'playlist';
+    const map = {};
+    for (const [song, id] of Object.entries(m.map || {})) if (files[id]) map[song] = id;
+    const playlist = (m.playlist || []).filter((id) => files[id]);
+    if (mode === 'replace' ? !Object.keys(map).length : !playlist.length) return null;
+    return {
+      mode, map, playlist, files,
+      shuffle: m.shuffle !== false,
+      skip: Array.isArray(m.skip) ? m.skip : [],
+      vol: typeof m.vol === 'number' ? m.vol : 1
+    };
   };
 
   // Grid look (board.grid): style 'default' = the game's own lines; built-in styles carry a ready cell image
@@ -90,7 +112,7 @@
 
   // s: all settings (KEYS + the sfxf_* keys in use)
   const buildFrom = (s) => {
-    const { master, skin, bg, board, sfx, game, ghostColor, ghostOurs, garbage } = s || {};
+    const { master, skin, bg, board, sfx, game, ghostColor, ghostOurs, garbage, music } = s || {};
     // master === false: add-on fully off, send no settings
     if (master === false) return { off: true };
     const gc = normGhost(ghostColor);
@@ -98,11 +120,12 @@
       skin: pickSkin(skin, gc, ghostOurs),
       bg: bg && bg.enabled !== false ? { url: bg.url } : null,
       board: pickBoard(board),
-      // Garbage blocks: tetrio-/skin- + black/gray are made in game from the piece texture (no tile); the others are ready images
+      // Garbage blocks: tetrio-/skin- + black/gray/red are made in game from the piece texture (no tile); the others are ready images
       garbage: garbage && garbage.enabled !== false && garbage.preset && garbage.preset !== 'default' &&
-        (/^(tetrio|skin)-(black|gray)$/.test(garbage.preset) || garbage.tile)
+        (/^(tetrio|skin)-(black|gray|red)$/.test(garbage.preset) || garbage.tile)
         ? { preset: garbage.preset, tile: garbage.tile || null, tileDark: garbage.tileDark || null } : null,
       sfx: pickSfx(sfx, s),
+      music: pickMusic(music),
       ghostStyle: gc === 'piece' || gc === 'tp-skin' ? { style: gc } : null, // null = the game's own setting
       game: {
         skipEnd: !game || game.skipEnd !== false, // on by default

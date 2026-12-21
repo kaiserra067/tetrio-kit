@@ -1,6 +1,6 @@
 # TETR.IO Kit
 
-Custom skins, ghost styles, board colors, backgrounds, garbage blocks and sound effects for
+Custom skins, ghost styles, board colors, backgrounds, garbage blocks, music and sound effects for
 [TETR.IO](https://tetr.io) — in your browser **and** in TETR.IO Desktop.
 
 Visual and audio changes only: the game's mechanics are not touched, and other players don't see your skin.
@@ -70,11 +70,11 @@ modified.
 **Skin**
 - 10 built-in skins drawn by the add-on: Default, Clean Pro, Flat Color, Mono (any color), Glass, Neon,
   Pixel, Candy, Metal, Pastel.
-- 8 community skins from openly licensed art (below).
+- 12 community skins from openly licensed art (below).
 - Your own skin file: TETR.IO's square format, connected skins, or the old 12-block strip. Save several and
   switch between them.
 - Ghost: framed ghost in white or in the piece's color, the skin's own piece at 50%, or any single color.
-- Garbage blocks: TETR.IO black/gray, black/gray made from *your* skin, flat colors, or your own image.
+- Garbage blocks: TETR.IO black/gray/red, black/gray/red made from *your* skin, flat colors, or your own image.
 
 **Board**
 - Grid visibility, inverted colors (white board, black lines).
@@ -84,6 +84,10 @@ modified.
 - Black frame.
 - Placed pieces in one color, or looking exactly like garbage.
 - Your own background image instead of the game's.
+
+**Music**
+- Play your own music instead of the game's: a playlist (in order or shuffled, menus can keep the game's
+  music) or song by song. Each track is leveled to the game's music loudness.
 
 **Sounds**
 - Replace any of the game's sound effects with your own file, or just change its volume.
@@ -107,6 +111,7 @@ modified.
 |---|---|---|---|
 | ![Bevel](docs/skins/bevel.png)<br>Bevel — Kenney, CC0 | ![Glossy Square](docs/skins/glossy.png)<br>Glossy Square — Kenney, CC0 | ![Sticker](docs/skins/sticker.png)<br>Sticker — Kenney, CC0 | ![Cute](docs/skins/cute.png)<br>Cute — antony_morar, CC BY 4.0 |
 | ![Watercolor](docs/skins/watercolor.png)<br>Watercolor — TinyWorlds, CC0 | ![Marble](docs/skins/marble.png)<br>Marble — Kenney, CC0 | ![Stone Wall](docs/skins/stone-wall.png)<br>Stone Wall — Kenney, CC0 | ![Retro Console](docs/skins/retro-console.png)<br>Retro Console — devurandom, CC0 |
+| ![Cracked](docs/skins/cracked.png)<br>Cracked — Color Optimist, CC0 | ![Classic Shine](docs/skins/classic-shine.png)<br>Classic Shine — Color Optimist, CC0 | ![Symbols](docs/skins/symbols.png)<br>Symbols — Iwan Gabovitch, CC0 | ![Pixel Arcade](docs/skins/pixel-arcade.png)<br>Pixel Arcade — Buch, CC0 |
 
 Sources and changes: [CREDITS.txt](extension/presets/skins/CREDITS.txt).
 
@@ -140,7 +145,7 @@ docs/           screenshots and skin previews for this page
 ## Credits and license
 
 - Code: [MIT](LICENSE).
-- Community skins: Kenney, antony_morar, TinyWorlds, devurandom via OpenGameArt (CC0 / CC BY 4.0).
+- Community skins: Kenney, antony_morar, TinyWorlds, devurandom, Color Optimist, Iwan Gabovitch, Buch via OpenGameArt (CC0 / CC BY 4.0).
 
 Unofficial fan project — not affiliated with or endorsed by TETR.IO or osk. "Tetris" is a trademark of
 The Tetris Company; this project has no connection to it.
@@ -149,7 +154,7 @@ The Tetris Company; this project has no connection to it.
 
 ## Türkçe
 
-TETR.IO için özel skin, ghost, tahta renkleri, arka plan, garbage blokları ve ses efektleri — hem tarayıcıda
+TETR.IO için özel skin, ghost, tahta renkleri, arka plan, garbage blokları, müzik ve ses efektleri — hem tarayıcıda
 hem TETR.IO Desktop'ta. Sadece görüntü ve ses değişir; oyunun mekaniğine dokunulmaz, rakipler senin
 skin'ini görmez.
 

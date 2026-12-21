@@ -325,6 +325,15 @@
   details.cat summary .count { margin-left: auto; color: var(--muted); font: 12px/1 var(--body); }
   details.cat summary .count b { color: var(--accent); font-weight: 600; }
   details.cat .sfxList { padding-bottom: 10px; }
+  .musSong {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 46%); gap: 8px; align-items: center;
+    padding: 5px 9px; border: 1px solid var(--line-soft); border-radius: var(--radius-m); background: var(--tile);
+  }
+  .musSong.changed { border-color: #59a8ff66; }
+  .musSong.all { background: none; border-style: dashed; }
+  .musSong b { display: block; font-weight: 600; line-height: 1.25; }
+  .musSong small { display: block; color: var(--muted); font-size: 11.5px; }
+  .musSong select { padding: 4px 6px; }
   #cgBox summary { padding: 0 2px; font-size: 15px; }
   #cgBox[open] summary { margin-bottom: 8px; }
   /* First run: language choice (shown by i18n.js) */
@@ -528,7 +537,7 @@
     </label>
     <details class="more">
       <summary>Details</summary>
-      <p><b>TETR.IO black / gray</b>: the texture of the game's own piece, in black or the game's normal garbage gray. <b>Black / gray from skin</b>: the same, made from the selected skin's piece (with no skin selected, the game's piece is used). These are generated when the game loads. Dark garbage (e.g. the garbage meter) is a darker version of the same block.</p>
+      <p><b>TETR.IO black / gray / red</b>: the texture of the game's own piece, in black, the game's normal garbage gray or deep red. <b>Black / gray / red from skin</b>: the same, made from the selected skin's piece (with no skin selected, the game's piece is used). These are generated when the game loads. Dark garbage (e.g. the garbage meter) is a darker version of the same block.</p>
       <p>Garbage blocks don't change with connected skins. With Board → "Placed pieces" on, garbage looks like what you pick here if "Keep garbage lines in their own color" is checked.</p>
     </details>
   </div>
@@ -636,6 +645,37 @@
     </div>
     <label class="switch"><input type="checkbox" id="sfxDuck" checked> Mute the game's "thud" sounds when clearing lines</label>
     <div class="hint">If you changed the line clear sound, the game's hard drop, hit and floor sounds are muted for that piece; only your sound plays.</div>
+  </div>
+
+  <div class="group" id="musGroup">
+    <div class="row">
+      <h2 style="margin: 0;">Music</h2>
+      <span class="spacer"></span>
+      <label class="switch"><input type="checkbox" id="musEnabled"> Custom music</label>
+    </div>
+    <p class="lead">Play your own music instead of the game's. Each song's level is matched to the game's music; the game's music volume still applies.</p>
+    <div class="row">
+      <button class="btn primary" id="musAdd">Add music</button>
+      <span class="hint" style="margin: 0;">MP3, OGG, WAV, M4A · max 25 MB per file · you can pick several</span>
+    </div>
+    <input type="file" id="musFile" accept="audio/*,.mp3,.ogg,.wav,.opus,.m4a,.flac" multiple>
+    <div class="hint" id="musEmpty">No music added yet.</div>
+    <div class="sfxList" id="musFiles" style="margin-top: 8px;"></div>
+    <div id="musOptions" hidden>
+      <div class="field">
+        <label for="musMode">How your music is used</label>
+        <select id="musMode">
+          <option value="playlist">Playlist: replaces all of the game's music</option>
+          <option value="replace">Song by song: choose which game songs to replace</option>
+        </select>
+        <div class="hint" id="musModeHint"></div>
+      </div>
+      <div id="musPlaylistOpts">
+        <label class="switch" style="margin-top: 8px;"><input type="checkbox" id="musShuffle" checked> Random order</label>
+        <label class="switch"><input type="checkbox" id="musKeepMenu"> Keep the game's music in menus</label>
+      </div>
+      <div id="musMapBox" hidden style="margin-top: 8px;"><div id="musMap"></div></div>
+    </div>
   </div>
 
   <div class="group">
@@ -824,6 +864,7 @@
 <script src="board.js"></script>
 <script src="sfx.js"></script>
 <script src="combogen.js"></script>
+<script src="music.js"></script>
 <script src="general.js"></script>
 </body>
 </html>

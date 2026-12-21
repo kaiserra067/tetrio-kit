@@ -26,6 +26,16 @@
   const send = () => whenRoot(() => document.dispatchEvent(new CustomEvent('tskin:data', { detail: boot.payload })));
   document.addEventListener('tskin:request', send);
 
+  // Music files are large, so they aren't in the payload: inject.js asks for one when the game wants to play it.
+  // main.js reads it from the settings folder (music\<id>); the bytes are handed over as they are (same world).
+  document.addEventListener('tskin:music-get', (e) => {
+    let q = null;
+    try { q = JSON.parse(e.detail); } catch (_) { return; }
+    if (!q || typeof q.id !== 'string') return;
+    const reply = (bytes) => document.dispatchEvent(new CustomEvent('tskin:music-data', { detail: { req: q.req, bytes: bytes || null } }));
+    ipcRenderer.invoke('tskin:music-read', q.id).then(reply, () => reply(null));
+  });
+
   try {
     (0, eval)(boot.inject + '\n//# sourceURL=tetrio-skin/inject.js'); // run in the page's global scope
     log('add-on loaded, version ' + boot.version);

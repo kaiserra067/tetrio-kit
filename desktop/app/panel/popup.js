@@ -67,7 +67,11 @@ const COMMUNITY = [
   ['sulu-boya', 'watercolor', 'Watercolor', 'Brush texture, faded', 'TinyWorlds', 'CC0', OGA + 'content/colored-blocks-sketchy'],
   ['mermer', 'marble', 'Marble', 'Pixel stone block', 'Kenney', 'CC0', OGA + 'content/pixel-platformer-blocks'],
   ['tas-duvar', 'stone-wall', 'Stone Wall', 'Pixel, four stones', 'Kenney', 'CC0', OGA + 'content/pixel-platformer-blocks'],
-  ['retro-konsol', 'retro-console', 'Retro Console', '8-bit, corner shine', 'devurandom', 'CC0', OGA + 'node/27804']
+  ['retro-konsol', 'retro-console', 'Retro Console', '8-bit, corner shine', 'devurandom', 'CC0', OGA + 'node/27804'],
+  ['cracked', 'cracked', 'Cracked', 'Glowing cracks', 'Color Optimist', 'CC0', OGA + 'content/break-some-blocks'],
+  ['classic-shine', 'classic-shine', 'Classic Shine', 'Bright, beveled', 'Color Optimist', 'CC0', OGA + 'content/break-some-blocks'],
+  ['symbols', 'symbols', 'Symbols', 'A shape on every piece', 'Iwan Gabovitch', 'CC0', OGA + 'content/colorful-bricks'],
+  ['pixel-arcade', 'pixel-arcade', 'Pixel Arcade', '16-bit, shiny edges', 'Buch', 'CC0', OGA + 'content/arcade-pack']
 ];
 // [id (kept for saved settings), file name, name, description, author, license, source]
 for (const [id, fname, name, desc, author, license, url] of COMMUNITY) {
@@ -334,7 +338,7 @@ function setMsg(text, kind = '') {
 
 // ---- "Reload needed" indicator ----
 // When a setting that affects the game is saved, the reload button at the top turns amber.
-const GAME_KEYS = new Set(['master', 'skin', 'bg', 'board', 'sfx', 'game', 'garbage']);
+const GAME_KEYS = new Set(['master', 'skin', 'bg', 'board', 'sfx', 'game', 'garbage', 'music']);
 function setPending(on) {
   const b = $('reload');
   b.classList.toggle('pending', !!on);
@@ -345,7 +349,7 @@ function setPending(on) {
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local') return;
   if (changes.skin && typeof renderGarbage === 'function') renderGarbage(); // "From skin" previews
-  if (Object.keys(changes).some((k) => GAME_KEYS.has(k) || k.startsWith('sfxf_'))) {
+  if (Object.keys(changes).some((k) => GAME_KEYS.has(k) || k.startsWith('sfxf_') || k.startsWith('musf_'))) {
     setPending(true);
     chrome.storage.local.set({ needsReload: true });
   }
@@ -406,7 +410,7 @@ async function renderStatus() {
     $('statusTitle').textContent = skin.name || 'Custom skin';
     const parts = [skin.format || ''];
     if (skin.ghost) parts.push('with ghost');
-    if (!on) parts.push('KAPALI');
+    if (!on) parts.push('OFF');
     $('statusSub').textContent = parts.filter(Boolean).join(' · ');
   }
   renderSkinLib();
@@ -513,13 +517,13 @@ function delButton(onDelete) {
   d.className = 'del';
   d.type = 'button';
   d.textContent = '×';
-  d.title = 'Sil';
+  d.title = 'Delete';
   let t = 0;
   d.addEventListener('click', (e) => {
     e.stopPropagation();
     if (!d.classList.contains('sure')) {
       d.classList.add('sure');
-      d.textContent = 'Sil?';
+      d.textContent = 'Delete?';
       t = setTimeout(() => { d.classList.remove('sure'); d.textContent = '×'; }, 3000);
       return;
     }
@@ -620,7 +624,7 @@ async function deleteLibBg(id) {
   await chrome.storage.local.set({ myBgs: myBgs.filter((x) => x.id !== id) });
   if (bg && bg.libId === id) {
     await chrome.storage.local.remove('bg'); // the background in use was deleted: the game's own backgrounds
-    setMsg(`"${it ? it.name : 'Arka plan'}" deleted; the game's own backgrounds will return. Reload the TETR.IO tab.`, 'ok');
+    setMsg(`"${it ? it.name : 'Background'}" deleted; the game's own backgrounds will return. Reload the TETR.IO tab.`, 'ok');
   } else {
     setMsg(`"${it ? it.name : 'Background'}" deleted.`, 'ok');
   }
@@ -670,7 +674,7 @@ $('save').addEventListener('click', async () => {
     clearDraft();
     setMsg(skin.libId ? 'Saved and added to "Your skins". Reload the TETR.IO tab.' : 'Saved! Reload the TETR.IO tab to see it.', 'ok');
   } catch (e) {
-    setMsg('Kaydedilemedi: ' + (e.message || e), 'err');
+    setMsg('Couldn\'t save: ' + (e.message || e), 'err');
   }
   renderStatus();
 });
@@ -771,7 +775,7 @@ async function renderBg() {
     if (bg.libId) $('bgImg').removeAttribute('src'); else $('bgImg').src = bg.url;
     const kb = Math.round(bg.url.length * 0.75 / 1024);
     $('bgMeta').textContent = `${bg.name || 'Background'} · ${bg.width}×${bg.height} · ~${kb} KB` +
-      (bg.enabled === false ? ' · KAPALI' : '');
+      (bg.enabled === false ? ' · OFF' : '');
   }
   renderBgLib();
 }
@@ -830,6 +834,8 @@ const GB_PRESETS = [
   ['tetrio-gray', 'TETR.IO gray', 'the game\'s piece, garbage gray'],
   ['skin-black', 'Black from skin', 'selected skin\'s piece, black'],
   ['skin-gray', 'Gray from skin', 'selected skin\'s piece, garbage gray'],
+  ['tetrio-red', 'TETR.IO red', 'the game\'s piece, red'],
+  ['skin-red', 'Red from skin', 'selected skin\'s piece, red'],
   ['siyah', 'Flat black', 'thin edge'],
   ['tarama', 'Hatched', 'gray, striped'],
   ['acik', 'Light gray', 'for light backgrounds'],
@@ -837,7 +843,7 @@ const GB_PRESETS = [
   ['custom', 'Your image', 'the block you uploaded']
 ];
 // Made in game from the piece texture (no image stored)
-const GB_DERIVED = new Set(['tetrio-black', 'tetrio-gray', 'skin-black', 'skin-gray']);
+const GB_DERIVED = new Set(['tetrio-black', 'tetrio-gray', 'tetrio-red', 'skin-black', 'skin-gray', 'skin-red']);
 const loadImg = (url) => new Promise((resolve) => {
   const i = new Image();
   i.onload = () => resolve(i);
@@ -856,9 +862,9 @@ async function currentSkinSheet() {
 async function gbTilesFor(id, garbage) {
   if (id === 'custom') return garbage && garbage.custom;
   if (id === 'default') return null;
-  if (id === 'skin-black' || id === 'skin-gray') {
+  if (id.startsWith('skin-')) {
     const img = await currentSkinSheet();
-    const tone = id === 'skin-black' ? 'black' : 'gray';
+    const tone = id.slice(5);
     if (img) return { tile: SkinLib.toneCell(img, tone, false).toDataURL(), tileDark: SkinLib.toneCell(img, tone, true).toDataURL() };
     return SkinLib.garbageTiles('tetrio-' + tone, 48); // no skin: the game's own piece
   }

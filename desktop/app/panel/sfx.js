@@ -89,7 +89,7 @@
       if (removeKeys.length) await chrome.storage.local.remove(removeKeys);
       if (msg) setMsg(msg, 'ok');
     } catch (e) {
-      setMsg('Kaydedilemedi: ' + (e.message || e), 'err');
+      setMsg('Couldn\'t save: ' + (e.message || e), 'err');
     }
   }
 
@@ -323,7 +323,7 @@
     const b = document.createElement('b');
     b.textContent = label;
     const small = document.createElement('small');
-    small.textContent = st.mixed ? 'Mixed settings' : file ? file.name : vol === 0 ? 'Susturuldu' : 'Game\'s sound';
+    small.textContent = st.mixed ? 'Mixed settings' : file ? file.name : vol === 0 ? 'Muted' : 'Game\'s sound';
     small.title = names.join(', ');
     nameEl.append(b, small);
 

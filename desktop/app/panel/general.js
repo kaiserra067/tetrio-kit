@@ -35,8 +35,11 @@
   });
 
   // For TETR.IO Desktop: save all settings as a file to Downloads (desktop/app/main.js reads it).
+  // Music files (musf_*) are large and stay out of saved settings and backups; add them again after importing.
+  const withoutMusicFiles = (all) => Object.fromEntries(Object.entries(all).filter(([k]) => !k.startsWith('musf_')));
+
   $('exportDesktop').addEventListener('click', async () => {
-    const data = await chrome.storage.local.get(null);
+    const data = withoutMusicFiles(await chrome.storage.local.get(null));
     const file = {
       app: 'tetrio-skin',
       version: chrome.runtime.getManifest().version,
@@ -63,7 +66,7 @@
   };
 
   $('exportAll').addEventListener('click', async () => {
-    const all = await chrome.storage.local.get(null);
+    const all = withoutMusicFiles(await chrome.storage.local.get(null));
     const data = {};
     for (const [k, v] of Object.entries(all)) if (!SKIP_KEYS.has(k)) data[k] = v;
     const text = JSON.stringify({ app: 'tetrio-skin', version: chrome.runtime.getManifest().version, savedAt: new Date().toISOString(), data });
@@ -112,8 +115,11 @@
     const data = pendingImport;
     closeImport();
     try {
-      await chrome.storage.local.clear();
-      await chrome.storage.local.set({ ...data, needsReload: true });
+      // Your music isn't in backups: keep the music files and the music settings you have now
+      const { music } = await chrome.storage.local.get('music');
+      const old = Object.keys(await chrome.storage.local.get(null)).filter((k) => !k.startsWith('musf_'));
+      if (old.length) await chrome.storage.local.remove(old);
+      await chrome.storage.local.set({ ...withoutMusicFiles(data), ...(music ? { music } : {}), needsReload: true });
       setMsg('Backup loaded.', 'ok');
       setTimeout(() => location.reload(), 600); // redraw the panel with the new settings
     } catch (e) {

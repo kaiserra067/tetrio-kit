@@ -19,16 +19,18 @@ Kullanım
   parlayan renkli kenar), "Piksel" (8-bit, retro), "Şeker" (yuvarlak köşeli, jöle gibi), "Metal" (fırçalanmış
   metal) ve "Pastel" (yumuşak tonlar).
   Hazır skin'lerin blokları eklentinin içinde çiziliyor; ortak ghost presets\ klasöründe.
-- Topluluk skin'leri (v1.7.0): Skin sekmesi > "Topluluk skin'leri" altında 8 skin daha var: "Kabartma",
-  "Parlak Kare", "Çıkartma", "Sevimli" (gülen yüzlü bloklar), "Sulu Boya", "Mermer", "Taş Duvar" ve
-  "Retro Konsol". İnternette açık lisansla (CC0 / CC BY) paylaşılmış blok çizimlerinden (Kenney,
-  antony_morar, TinyWorlds, devurandom — OpenGameArt) TETR.IO düzenine getirildi. Fareyle bir skin'in
+- Topluluk skin'leri (v1.7.0): Skin sekmesi > "Topluluk skin'leri" altında 12 skin daha var: "Kabartma",
+  "Parlak Kare", "Çıkartma", "Sevimli" (gülen yüzlü bloklar), "Sulu Boya", "Mermer", "Taş Duvar",
+  "Retro Konsol", "Çatlak", "Klasik Parlak", "Semboller" ve "Piksel Arcade". İnternette açık lisansla
+  (CC0 / CC BY) paylaşılmış blok çizimlerinden (Kenney, antony_morar, TinyWorlds, devurandom,
+  Color Optimist, Iwan Gabovitch, Buch — OpenGameArt) TETR.IO düzenine getirildi. Fareyle bir skin'in
   üstüne gelince yazarı ve lisansı görünür; ayrıntılar ve bağlantılar presets\skins\CREDITS.txt'de.
 - Çöp (garbage) blokları: Skin sekmesi > "Çöp (garbage) blokları". Rakipten gelen çöp satırlarının
   görünüşünü değiştirir; hangi skin'i kullanırsan kullan (oyunun kendi skin'i dahil) onun üstüne uygulanır.
   * Varsayılan (listede ilk düğme): değiştirme; skin'in kendi çöpü kalır.
-  * TETR.IO siyah / TETR.IO gri: oyunun kendi taşı (aynı kenar dokusu), siyah ya da oyunun normal çöp grisinde.
-  * Skin'den siyah / Skin'den gri: aynısı, seçili skin'in taşından (kendi yüklediğin skin'ler ve hazır skin'ler
+  * TETR.IO siyah / gri / kırmızı: oyunun kendi taşı (aynı kenar dokusu); siyah, oyunun normal çöp grisi ya da
+    koyu kırmızı.
+  * Skin'den siyah / gri / kırmızı: aynısı, seçili skin'in taşından (kendi yüklediğin skin'ler ve hazır skin'ler
     dahil; skin seçili değilse oyunun taşı kullanılır). Bunlar oyun açılırken üretilir.
   * Düz siyah, Taramalı, Açık gri (açık renk zemin için), Koyu kırmızı.
   * Kendi resmin: "+ Kendi çöp bloğunu yükle" ile tek bir blok resmi seç (kare değilse ortası alınır).
@@ -91,6 +93,14 @@ Kullanım
   eskisi silinir.
   "Diğer sesler" listesinde oyunun bütün sesleri var (liste TETR.IO'yu eklenti açıkken bir kez
   açınca dolar).
+- Müzik (Sesler sekmesi): "Müzik ekle" ile kendi şarkılarını ekle (MP3, OGG, WAV, M4A; dosya başına en fazla
+  25 MB, birden fazla seçilebilir). "Çalma listesi" oyunun bütün müziklerinin yerine senin şarkılarını çalar
+  (karışık ya da listedeki sırayla; istersen menülerde oyunun müziği kalır). "Şarkı şarkı" ile oyunun hangi
+  şarkısının yerine hangi şarkının çalacağını tek tek ya da bütün bir grup için (menü, sakin, savaş, özel)
+  seçersin. Eklerken her şarkının ses seviyesi ölçülür ve oyunun müziğiyle aynı seviyede çalar; oyunun müzik
+  ses ayarı yine geçerlidir, her şarkının ayrıca kendi ses ayarı var. Şarkıların baştan sona döngüyle çalar.
+  "zenith tower" müziği değiştirilemez. Müzik dosyaları yedeklere ve "Masaüstü için kaydet"e girmez; her
+  cihazda ayrıca eklenir. TETR.IO Desktop'ta %APPDATA%\tetrio-desktop\tetrio-skin\music klasöründe durur.
 - Eklentiyi aç/kapat: en üstteki "Eklenti açık" anahtarı. Kapatıp "Oyunu yenile"ye basınca oyun
   eklentisizmiş gibi açılır; ayarların silinmez, tekrar açınca geri gelir.
 - Oyun sekmesi > "Oyun sonu yazılarını atla" (varsayılan açık): VICTORY, DEFEAT, WINNER!, FINISH ve
@@ -176,7 +186,8 @@ Ayarlar (F9): oyundayken F9'a bas; Brave'deki eklenti panelinin aynısı ayrı b
   başlık stilini geri koyar (başlık çubuğu görünmez; pencereli mod değişmez). Electron pencere stilini kendisi
   değiştiremediği için bunu küçük, gizli bir yardımcı yapar: açılışta
   %APPDATA%\tetrio-desktop\tetrio-skin\win-fix.ps1 dosyası yazılır ve TETR.IO açıkken PowerShell ile çalışır
-  (pencere açılmaz; sadece TETR.IO'nun kendi penceresinin o tek stil bitini değiştirir).
+  (pencere açılmaz; sadece TETR.IO'nun kendi penceresinin o tek stil bitini değiştirir). Ayrıca görev
+  çubuğuna pencerenin tam ekran olduğunu bildirir; böylece görev çubuğu oyunun arkasında gizli kalır.
 F9 > Diğer > "Masaüstü" (sadece masaüstünde görünür): TETR.IO ve eklenti sürümü, log dosyasını,
   ayar klasörünü ve TETR.IO'nun kurulum klasörünü açan düğmeler, otomatik geri kurma anahtarı.
 F9 > Diğer > "Eklentiyi kaldır": TETR.IO kapanır, eklenti silinir (adlar geri değiştirilir) ve TETR.IO
