@@ -23,6 +23,22 @@
     if (ready) send();
   });
 
+  // Music files are large, so they aren't in the payload: inject.js asks for one when the game wants to play it.
+  document.addEventListener('tskin:music-get', (e) => {
+    let q = null;
+    try { q = JSON.parse(e.detail); } catch (_) { return; }
+    if (!q || typeof q.id !== 'string' || !/^[\w-]{1,64}$/.test(q.id)) return;
+    const key = 'musf_' + q.id;
+    const reply = (url) => document.dispatchEvent(new CustomEvent('tskin:music-data', {
+      detail: JSON.stringify({ req: q.req, url: typeof url === 'string' ? url : null })
+    }));
+    try {
+      chrome.storage.local.get(key).then((r) => reply(r[key]), () => reply(null));
+    } catch (_) {
+      reply(null); // extension reloaded while the tab stayed open
+    }
+  });
+
   // Keep the game's sound list and the sound atlas URL (for the list in the popup and the "Orig ▶" preview)
   document.addEventListener('tskin:sfxnames', (e) => {
     try {

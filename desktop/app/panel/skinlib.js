@@ -374,8 +374,9 @@ const SkinLib = (() => {
   // Turns a piece cell (default: T, 2nd column 2nd row) black or into the game's garbage gray while keeping its
   // texture. Brightness is spread from the cell's own range (3%-97%) to the target range; works with any skin.
   const GB_TONES = {
-    black: { light: [12, 66], dark: [6, 40] },   // TETR.IO siyah
-    gray: { light: [38, 125], dark: [16, 84] }   // the game's normal garbage gray (measured: 34-125 / 7-89)
+    black: { light: [12, 66], dark: [6, 40] },   // TETR.IO black
+    gray: { light: [38, 125], dark: [16, 84] },  // the game's normal garbage gray (measured: 34-125 / 7-89)
+    red: { light: [34, 205], dark: [18, 125], rgb: [1, 0.2, 0.22] } // deep red, darker than the Z piece
   };
   const toneCell = (img, tone, dark, cx = 1, cy = 1) => {
     const W = img.width || img.naturalWidth;
@@ -402,11 +403,12 @@ const SkinLib = (() => {
     }
     if (hi - lo < 8) hi = lo + 8;
     const [a, b] = GB_TONES[tone][dark ? 'dark' : 'light'];
+    const [kr, kg, kb] = GB_TONES[tone].rgb || [1, 1, 1];
     for (let i = 0; i < p.length; i += 4) {
       const L = p[i] * 0.299 + p[i + 1] * 0.587 + p[i + 2] * 0.114;
       const f = Math.max(-0.15, Math.min(1.15, (L - lo) / (hi - lo)));
       const v = Math.max(0, Math.min(255, Math.round(a + f * (b - a))));
-      p[i] = p[i + 1] = p[i + 2] = v;
+      p[i] = Math.round(v * kr); p[i + 1] = Math.round(v * kg); p[i + 2] = Math.round(v * kb);
     }
     tx.putImageData(d, 0, 0);
     return t;
@@ -428,6 +430,14 @@ const SkinLib = (() => {
       ctx.fillStyle = shade('#7c7c7c', m); ctx.fillRect(0, 0, s, s);
       ctx.fillStyle = shade('#4a4a4a', m); ctx.fillRect(4 * k, 4 * k, s - 8 * k, s - 8 * k);
       ctx.strokeStyle = shade('#616161', m); ctx.lineWidth = 1.2 * k;
+      ctx.strokeRect(11 * k, 11 * k, s - 22 * k, s - 22 * k);
+    },
+    // Red version of the TETR.IO piece (preview)
+    'tetrio-red'(ctx, s, dark) {
+      const k = s / 48, m = dark ? 0.62 : 1;
+      ctx.fillStyle = shade('#b42428', m); ctx.fillRect(0, 0, s, s);
+      ctx.fillStyle = shade('#661417', m); ctx.fillRect(4 * k, 4 * k, s - 8 * k, s - 8 * k);
+      ctx.strokeStyle = shade('#8c1c1f', m); ctx.lineWidth = 1.2 * k;
       ctx.strokeRect(11 * k, 11 * k, s - 22 * k, s - 22 * k);
     },
     'siyah'(ctx, s, dark) {

@@ -92,12 +92,42 @@ const readSettings = (file) => {
   try {
     const raw = JSON.parse(fs.readFileSync(file.p, 'utf8').replace(/^\uFEFF/, '')); // ignore a leading BOM
     const data = raw && raw.app === 'tetrio-skin' && raw.data ? raw.data : raw; // export format or plain settings
-    return data && typeof data === 'object' ? data : {};
+    return data && typeof data === 'object' ? takeMusicOut(data) : {};
   } catch (e) {
     log('could not read settings file:', file.p, e.message);
     return {};
   }
 };
+
+// ---------------------------------------------------------------- music files
+// Music files (the panel's musf_<id> keys) are megabytes each, so they are kept as separate files in
+// %APPDATA%\tetrio-desktop\tetrio-skin\music\<id> instead of settings.json. The game asks for one through
+// tskin-preload.js when it is about to play it; the panel reads and writes them like any other setting.
+const MUSIC_DIR = path.join(DATA_DIR, 'music');
+const MUSIC_KEY = /^musf_([\w-]{1,64})$/;
+const musicFile = (id) => path.join(MUSIC_DIR, id);
+const musicRead = (id) => { try { return fs.readFileSync(musicFile(id)); } catch (_) { return null; } };
+const musicRemove = (id) => { try { fs.unlinkSync(musicFile(id)); } catch (_) { /* none */ } };
+const musicWrite = (id, dataUrl) => {
+  const m = /^data:[^,]*;base64,/.exec(String(dataUrl || ''));
+  if (!m) return false;
+  const bytes = Buffer.from(String(dataUrl).slice(m[0].length), 'base64');
+  try { if (fs.statSync(musicFile(id)).size === bytes.length) return true; } catch (_) { /* new file */ }
+  fs.mkdirSync(MUSIC_DIR, { recursive: true });
+  fs.writeFileSync(musicFile(id) + '.tmp', bytes);
+  fs.renameSync(musicFile(id) + '.tmp', musicFile(id));
+  return true;
+};
+// A settings file saved by the browser extension may carry music files inside: move them out to files
+function takeMusicOut(store) {
+  for (const k of Object.keys(store)) {
+    const m = MUSIC_KEY.exec(k);
+    if (!m) continue;
+    try { musicWrite(m[1], store[k]); } catch (e) { log('could not save music file:', e.message); }
+    delete store[k];
+  }
+  return store;
+}
 
 // ---------------------------------------------------------------- fullscreen cursor freeze
 // In fullscreen Windows switches the game window to a mode that skips DWM and presents directly (independent flip /
@@ -327,7 +357,15 @@ ipcMain.handle('tskin:st-get', (e, keys) => {
   if (keys == null) return { ...pstore };
   const out = {};
   if (typeof keys === 'object' && !Array.isArray(keys)) Object.assign(out, keys); // default values
-  for (const k of keyList(keys)) if (k in pstore) out[k] = pstore[k];
+  for (const k of keyList(keys)) {
+    const m = MUSIC_KEY.exec(k);
+    if (m) {
+      const b = musicRead(m[1]);
+      if (b) out[k] = 'data:application/octet-stream;base64,' + b.toString('base64');
+    } else if (k in pstore) {
+      out[k] = pstore[k];
+    }
+  }
   return out;
 });
 const applyChanges = (e, fn) => {
@@ -342,6 +380,11 @@ const applyChanges = (e, fn) => {
 ipcMain.handle('tskin:st-set', (e, items) => applyChanges(e, () => {
   const changes = {};
   for (const [k, v] of Object.entries(items || {})) {
+    const m = MUSIC_KEY.exec(k);
+    if (m) { // a music file: to its own file, not settings.json
+      try { if (musicWrite(m[1], v)) changes[k] = { newValue: '(file)' }; } catch (e) { log('could not save music file:', e.message); }
+      continue;
+    }
     changes[k] = { oldValue: pstore[k], newValue: v };
     pstore[k] = v;
   }
@@ -349,13 +392,17 @@ ipcMain.handle('tskin:st-set', (e, items) => applyChanges(e, () => {
 }));
 ipcMain.handle('tskin:st-remove', (e, keys) => applyChanges(e, () => {
   const changes = {};
-  for (const k of keyList(keys) || []) if (k in pstore) { changes[k] = { oldValue: pstore[k] }; delete pstore[k]; }
+  for (const k of keyList(keys) || []) {
+    const m = MUSIC_KEY.exec(k);
+    if (m) { musicRemove(m[1]); changes[k] = { oldValue: '(file)' }; } else if (k in pstore) { changes[k] = { oldValue: pstore[k] }; delete pstore[k]; }
+  }
   return changes;
 }));
 ipcMain.handle('tskin:st-clear', (e) => applyChanges(e, () => {
   const changes = {};
   for (const k of Object.keys(pstore)) changes[k] = { oldValue: pstore[k] };
   pstore = {};
+  try { fs.rmSync(MUSIC_DIR, { recursive: true, force: true }); } catch (_) { /* ignore */ }
   return changes;
 }));
 ipcMain.handle('tskin:st-bytes', (e) => (fromPanel(e) ? Buffer.byteLength(JSON.stringify(pstore)) : 0));
@@ -365,6 +412,13 @@ ipcMain.handle('tskin:reload', (e, id) => {
   const w = BrowserWindow.fromId(Number(id));
   if (!w || w === panel) return false;
   return reloadWindow(w, panel);
+});
+// The game window asks for a music file (tskin-preload.js)
+ipcMain.handle('tskin:music-read', (e, id) => {
+  const w = BrowserWindow.fromWebContents(e.sender);
+  if (!w || !gameWindows().includes(w)) return null;
+  const m = MUSIC_KEY.exec('musf_' + String(id));
+  return m ? musicRead(m[1]) : null;
 });
 ipcMain.handle('tskin:panel-read', (e, href) => {
   if (!fromPanel(e)) return null;
@@ -671,8 +725,8 @@ const startUpdateWithRepair = (installer) => {
     // wait until the installer puts the files in place (at most ~2 min)
     'set m=0',
     ':waitfile',
-    `if exist ${bq(path.join(RES, 'app.asar'))} goto hazir`,
-    `if exist ${bq(path.join(RES, 'tetrio.asar'))} goto hazir`,
+    `if exist ${bq(path.join(RES, 'app.asar'))} goto ready`,
+    `if exist ${bq(path.join(RES, 'tetrio.asar'))} goto ready`,
     'set /a m+=1',
     'if %m% geq 120 goto ready',
     'ping -n 2 127.0.0.1 >nul',
@@ -753,26 +807,41 @@ const WIN_FIX_PS = [
   '$ErrorActionPreference = "SilentlyContinue"',
   "Add-Type @'",
   'using System; using System.Runtime.InteropServices;',
+  '[ComImport, Guid("602D4995-B13A-429b-A66E-1935E44F4317"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]',
+  'public interface ITskinTaskbar { void HrInit(); void AddTab(IntPtr h); void DeleteTab(IntPtr h); void ActivateTab(IntPtr h);',
+  '  void SetActiveAlt(IntPtr h); void MarkFullscreenWindow(IntPtr h, [MarshalAs(UnmanagedType.Bool)] bool f); }',
+  '[ComImport, Guid("56FDF344-FD6D-11d0-958A-006097C9A090")] public class TskinTaskbarList {}',
   'public static class TskinWin {',
   '  [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);',
   '  [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);',
   '  [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int i, int v);',
   '  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f);',
+  '  static ITskinTaskbar tb;',
+  '  static void Mark(IntPtr h, bool on) {',
+  '    try { if (tb == null) { tb = (ITskinTaskbar)new TskinTaskbarList(); tb.HrInit(); } tb.MarkFullscreenWindow(h, on); }',
+  '    catch { tb = null; }',
+  '  }',
   '  public static string Fix(long v) {',
   '    IntPtr h = new IntPtr(v);',
   '    if (!IsWindow(h)) return "gone";',
+  '    string r = "ok";',
   '    int s = GetWindowLong(h, -16);',
-  '    if ((s & 0x00C00000) == 0x00C00000) return "ok";',
-  '    SetWindowLong(h, -16, s | 0x00C00000);',
-  '    SetWindowPos(h, IntPtr.Zero, 0, 0, 0, 0, 0x0237); // NOSIZE|NOMOVE|NOZORDER|NOACTIVATE|FRAMECHANGED|NOOWNERZORDER',
-  '    return "fixed";',
+  '    if ((s & 0x00C00000) != 0x00C00000) {',
+  '      SetWindowLong(h, -16, s | 0x00C00000);',
+  '      SetWindowPos(h, IntPtr.Zero, 0, 0, 0, 0, 0x0237); // NOSIZE|NOMOVE|NOZORDER|NOACTIVATE|FRAMECHANGED|NOOWNERZORDER',
+  '      r = "fixed";',
+  '    }',
+  '    Mark(h, true); // the caption style makes Windows doubt it is fullscreen: say so, so the taskbar hides',
+  '    return r;',
   '  }',
+  '  public static string Unmark(long v) { IntPtr h = new IntPtr(v); if (IsWindow(h)) Mark(h, false); return "unmarked"; }',
   '}',
   "'@",
   '[Console]::Out.WriteLine("ready")',
   'while (($line = [Console]::In.ReadLine()) -ne $null) {',
   '  $line = $line.Trim()',
-  '  if ($line) { [Console]::Out.WriteLine([TskinWin]::Fix([long]$line)) }',
+  '  if ($line.StartsWith("-")) { [Console]::Out.WriteLine([TskinWin]::Unmark([long]$line.Substring(1))) }',
+  '  elseif ($line) { [Console]::Out.WriteLine([TskinWin]::Fix([long]$line)) }',
   '}'
 ].join('\r\n') + '\r\n';
 
@@ -803,25 +872,39 @@ const winFixProc = () => {
   return winFix;
 };
 
+// With the caption style back, Windows may no longer take the window as fullscreen and keeps the taskbar on top of
+// the game. So the helper also marks the window fullscreen for the taskbar (ITaskbarList2::MarkFullscreenWindow)
+// and clears that mark when the window leaves fullscreen.
+const winHandle = (w) => {
+  const b = w.getNativeWindowHandle();
+  return (b.length >= 8 ? b.readBigUInt64LE(0) : BigInt(b.readUInt32LE(0))).toString();
+};
+
 const fixFullscreenStyle = (w) => {
   try {
     if (process.platform !== 'win32' || !w || w.isDestroyed() || !w.isFullScreen()) return;
     const p = winFixProc();
     if (!p) return;
-    const b = w.getNativeWindowHandle();
-    const hwnd = b.length >= 8 ? b.readBigUInt64LE(0) : BigInt(b.readUInt32LE(0));
-    p.stdin.write(hwnd.toString() + '\n');
+    p.stdin.write(winHandle(w) + '\n');
   } catch (e) {
     log('fullscreen fix failed:', e.message);
   }
+};
+
+const unmarkFullscreen = (w) => {
+  try {
+    if (process.platform !== 'win32' || !w || w.isDestroyed() || !winFix) return;
+    winFix.stdin.write('-' + winHandle(w) + '\n');
+  } catch (_) { /* ignore */ }
 };
 
 app.on('browser-window-created', (_e, w) => {
   if (process.platform !== 'win32') return;
   const soon = () => setTimeout(() => fixFullscreenStyle(w), 100);
   w.on('enter-full-screen', soon);
+  w.on('leave-full-screen', () => unmarkFullscreen(w));
   w.on('show', soon);
-  w.on('focus', () => fixFullscreenStyle(w)); // cheap: the helper only changes a window whose style is missing
+  w.on('focus', () => fixFullscreenStyle(w)); // cheap: the helper changes the style only when it is missing
   w.webContents.once('did-finish-load', soon); // the game may start in fullscreen (no enter-full-screen event)
 });
 app.on('will-quit', () => { try { if (winFix) winFix.stdin.end(); } catch (_) { /* ignore */ } });

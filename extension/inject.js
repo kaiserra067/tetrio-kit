@@ -157,8 +157,9 @@
   // Turns a piece cell (default: T, 2nd column 2nd row) black or into the game's garbage gray while keeping its
   // texture. Brightness is spread from the cell's own range (3%-97%) to the target range; works with any skin.
   const GB_TONES = {
-    black: { light: [12, 66], dark: [6, 40] },   // TETR.IO siyah
-    gray: { light: [38, 125], dark: [16, 84] }   // the game's normal garbage gray (measured: 34-125 / 7-89)
+    black: { light: [12, 66], dark: [6, 40] },   // TETR.IO black
+    gray: { light: [38, 125], dark: [16, 84] },  // the game's normal garbage gray (measured: 34-125 / 7-89)
+    red: { light: [34, 205], dark: [18, 125], rgb: [1, 0.2, 0.22] } // deep red, darker than the Z piece
   };
   const toneCell = (img, tone, dark, cx = 1, cy = 1) => {
     const W = img.width || img.naturalWidth;
@@ -185,19 +186,20 @@
     }
     if (hi - lo < 8) hi = lo + 8;
     const [a, b] = GB_TONES[tone][dark ? 'dark' : 'light'];
+    const [kr, kg, kb] = GB_TONES[tone].rgb || [1, 1, 1];
     for (let i = 0; i < p.length; i += 4) {
       const L = p[i] * 0.299 + p[i + 1] * 0.587 + p[i + 2] * 0.114;
       const f = Math.max(-0.15, Math.min(1.15, (L - lo) / (hi - lo)));
       const v = Math.max(0, Math.min(255, Math.round(a + f * (b - a))));
-      p[i] = p[i + 1] = p[i + 2] = v;
+      p[i] = Math.round(v * kr); p[i + 1] = Math.round(v * kg); p[i + 2] = Math.round(v * kb);
     }
     tx.putImageData(d, 0, 0);
     return t;
   };
   // Garbage options made from a source: [source, tone]. 'orig' = the game's own piece, 'base' = the skin in use
   const GB_DERIVED = {
-    'tetrio-black': ['orig', 'black'], 'tetrio-gray': ['orig', 'gray'],
-    'skin-black': ['base', 'black'], 'skin-gray': ['base', 'gray']
+    'tetrio-black': ['orig', 'black'], 'tetrio-gray': ['orig', 'gray'], 'tetrio-red': ['orig', 'red'],
+    'skin-black': ['base', 'black'], 'skin-gray': ['base', 'gray'], 'skin-red': ['base', 'red']
   };
   const garbageSheet = (baseUrl, origUrl) => cached('gb|' + garbage.preset + '|' + origUrl + '|' + baseUrl, async () => {
     const base = await loadOriginal(baseUrl);
@@ -838,6 +840,19 @@
     return null;
   };
 
+  // Since the 20 Dec 2026 update tetr.io loads Sentry (error reporting). Sentry wraps window.setTimeout (around our
+  // hook) and every callback passed to it, so our hook receives Sentry's wrapper instead of the game's function and
+  // the rules above never match. Sentry keeps the original function in __sentry_original__: read the source from that.
+  const unwrapCallback = (fn) => {
+    for (let i = 0; i < 5 && fn; i++) {
+      let inner = null;
+      try { inner = fn.__sentry_original__; } catch (_) { /* ignore */ }
+      if (typeof inner !== 'function' || inner === fn) break;
+      fn = inner;
+    }
+    return fn;
+  };
+
   const installEndSkip = () => {
     const origSetTimeout = window.setTimeout;
     const fnSource = Function.prototype.toString;
@@ -845,7 +860,7 @@
       // Short timers (most in-game work) pass without being inspected
       if (typeof fn === 'function' && delay > 50 && delay <= 13140) {
         let rule = null;
-        try { rule = endRule(fnSource.call(fn), delay); } catch (_) { /* ignore */ }
+        try { rule = endRule(fnSource.call(unwrapCallback(fn)), delay); } catch (_) { /* ignore */ }
         if (rule) {
           stats.endSkips = (stats.endSkips || 0) + 1;
           if (rule.drop) return origSetTimeout(() => {}, 0);
@@ -1274,6 +1289,149 @@
     }
   };
 
+  // ================================================================ music
+  // The game downloads each song with fetch('res/bgm/<song>.mp3'), decodes it and plays it looped with that song's
+  // own loop points and a per-song gain (normalizeDb - 2 dB). When one of the user's tracks should play instead:
+  //   - fetch: we answer with the user's file (asked for from bridge.js / the desktop preload, see requestMusic)
+  //   - decodeAudioData: we recognise our bytes and remember the decoded buffer
+  //   - connect: a gain node of ours goes between the song and the game's per-song gain, so the track sounds as
+  //     loud as the game's music (-25 LUFS measured after the game's gain, see MUSIC_REF_LUFS)
+  //   - start: the game's loop points belong to its own song; ours loops whole
+  // The dynamic "zenith" music is made of layers loaded another way and stays the game's.
+  // data.music = { mode: 'replace' | 'playlist', map: { song: fileId }, playlist: [fileId], shuffle, skip: [song],
+  //                files: { fileId: { lufs, vol } }, vol }
+  const MUSIC_REF_LUFS = -25;
+  const BGM_URL = /(?:^|\/)res\/bgm\/([^/?#]+)\.mp3(?:[?#]|$)/;
+  const musicBytes = new Map();     // fileId -> Promise<ArrayBuffer | null>
+  const musicSongs = new Map();     // game song -> fileId (playlist: chosen when the game first asks for it)
+  const musicSigs = [];             // { len, head: Uint8Array(32), id } of the files we served
+  const musicBuffers = new WeakMap(); // AudioBuffer decoded from our bytes -> fileId
+  let musicOrder = [];
+  let musicNext = 0;
+  let musicReq = 0;
+
+  const requestMusic = (id) => {
+    if (musicBytes.has(id)) return musicBytes.get(id);
+    const p = new Promise((resolve) => {
+      const req = 'm' + (++musicReq);
+      const done = (v) => { document.removeEventListener('tskin:music-data', onData); clearTimeout(timer); resolve(v); };
+      const onData = (e) => {
+        let d = e.detail;
+        try { if (typeof d === 'string') d = JSON.parse(d); } catch (_) { return; }
+        if (!d || d.req !== req) return;
+        if (d.bytes) { // desktop: the bytes themselves
+          const b = d.bytes;
+          done(b instanceof ArrayBuffer ? b : b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
+        } else if (typeof d.url === 'string' && d.url.startsWith('data:')) { // browser: a data URL
+          fetch(d.url).then((r) => r.arrayBuffer()).then(done, () => done(null));
+        } else {
+          done(null);
+        }
+      };
+      const timer = setTimeout(() => done(null), 20000);
+      document.addEventListener('tskin:music-data', onData);
+      document.dispatchEvent(new CustomEvent('tskin:music-get', { detail: JSON.stringify({ req, id }) }));
+    });
+    p.then((ab) => { if (!ab) musicBytes.delete(id); }); // try again next time
+    musicBytes.set(id, p);
+    return p;
+  };
+
+  const musicFor = (music, song) => {
+    if (musicSongs.has(song)) return musicSongs.get(song);
+    let id = null;
+    if (music.mode === 'replace') {
+      id = music.map && music.map[song];
+    } else if (musicOrder.length && !(music.skip || []).includes(song)) {
+      id = musicOrder[musicNext++ % musicOrder.length];
+    }
+    if (!id || !music.files[id]) id = null;
+    musicSongs.set(song, id);
+    return id;
+  };
+
+  const sameHead = (ab, sig) => {
+    if (ab.byteLength !== sig.len) return false;
+    const a = new Uint8Array(ab, 0, sig.head.length);
+    for (let i = 0; i < a.length; i++) if (a[i] !== sig.head[i]) return false;
+    return true;
+  };
+
+  const installMusic = (music) => {
+    musicOrder = (music.playlist || []).filter((id) => music.files[id]);
+    if (music.shuffle) {
+      for (let i = musicOrder.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [musicOrder[i], musicOrder[j]] = [musicOrder[j], musicOrder[i]];
+      }
+    }
+
+    const origFetch = window.fetch;
+    window.fetch = function (input, init) {
+      let m = null;
+      try { m = BGM_URL.exec(typeof input === 'string' ? input : (input && input.url) || ''); } catch (_) { /* ignore */ }
+      const id = m && musicFor(music, decodeURIComponent(m[1]));
+      if (!id) return origFetch.apply(this, arguments);
+      const self = this, args = arguments;
+      return requestMusic(id).then((ab) => {
+        if (!ab) return origFetch.apply(self, args); // file missing: the game's own song
+        if (!musicSigs.some((s) => s.id === id)) {
+          musicSigs.push({ len: ab.byteLength, head: new Uint8Array(ab.slice(0, 32)), id });
+        }
+        stats.musicReplaced = (stats.musicReplaced || 0) + 1;
+        LOG('music:', m[1], '->', id);
+        return new Response(ab.slice(0), { status: 200, headers: { 'Content-Type': 'audio/mpeg' } });
+      });
+    };
+
+    const CtxProto = window.BaseAudioContext ? BaseAudioContext.prototype : AudioContext.prototype;
+    const origDecode = CtxProto.decodeAudioData;
+    CtxProto.decodeAudioData = function (ab, ok, fail) {
+      let id = null;
+      try { if (ab instanceof ArrayBuffer) { const s = musicSigs.find((x) => sameHead(ab, x)); id = s ? s.id : null; } } catch (_) { /* ignore */ }
+      if (!id) return origDecode.apply(this, arguments);
+      const tag = (buf) => { if (buf) musicBuffers.set(buf, id); return buf; };
+      const p = origDecode.call(this, ab, ok && ((b) => ok(tag(b))), fail);
+      return p && p.then ? p.then(tag) : p;
+    };
+
+    const SrcProto = window.AudioBufferSourceNode && AudioBufferSourceNode.prototype;
+    if (!SrcProto) return;
+    const origConnect = SrcProto.connect;
+    const origStart = SrcProto.start;
+    const wired = new WeakSet();
+    SrcProto.connect = function (dest, ...rest) {
+      const id = this.buffer && musicBuffers.get(this.buffer);
+      if (!id || wired.has(this) || !(dest instanceof AudioNode)) return origConnect.call(this, dest, ...rest);
+      wired.add(this);
+      try {
+        const f = music.files[id] || {};
+        const lufs = typeof f.lufs === 'number' ? f.lufs : MUSIC_REF_LUFS;
+        const want = Math.min(4, Math.pow(10, (MUSIC_REF_LUFS - lufs) / 20)) * // at most +12 dB
+          (typeof f.vol === 'number' ? f.vol : 1) * (typeof music.vol === 'number' ? music.vol : 1);
+        const g = this.context.createGain();
+        // The game's gain for its own song is set with setValueAtTime and shows up in .value only once audio
+        // has run; until then we assume 0 dB song gain (-2 dB) and correct it in the next moments.
+        const gameGain = () => (dest.gain && dest.gain.value > 1e-4 ? dest.gain.value : Math.pow(10, -2 / 20));
+        const fix = () => { try { g.gain.value = want / gameGain(); } catch (_) { /* ignore */ } };
+        fix();
+        for (const t of [30, 150, 500, 1500, 4000]) setTimeout(fix, t);
+        origConnect.call(this, g);
+        return g.connect(dest, ...rest);
+      } catch (e) {
+        WARN('music gain failed:', e);
+        return origConnect.call(this, dest, ...rest);
+      }
+    };
+    SrcProto.start = function (...a) {
+      try {
+        if (this.loop && this.buffer && musicBuffers.has(this.buffer)) { this.loopStart = 0; this.loopEnd = 0; } // loop it whole
+      } catch (_) { /* ignore */ }
+      return origStart.apply(this, a);
+    };
+    LOG('custom music:', music.mode, Object.keys(music.files).length, 'files');
+  };
+
   // ================================================================ ayarlar
 
   // Add-on off: undo the hooks installed up front so the game runs as if the add-on weren't there
@@ -1323,6 +1481,9 @@
     if (board && board.invert) installTextHook();
     if (sfx && sfx.map) installAudioHooks();
     if (data && data.game && data.game.skipEnd) installEndSkip();
+    if (data && data.music && data.music.files) {
+      try { installMusic(data.music); } catch (err) { WARN('could not install music hooks:', err); }
+    }
     ghostStyle = (data && data.ghostStyle && data.ghostStyle.style) ? data.ghostStyle : null;
     forceColorShadow = !!ghostStyle;
     if (ghostStyle) {

@@ -36,4 +36,24 @@ retro-console.png
   License: CC0 1.0 — https://creativecommons.org/publicdomain/zero/1.0/
   Changes: a single block pattern was painted in two tones for each piece.
 
+cracked.png, classic-shine.png
+  Source : "Break Some Blocks" — Color Optimist
+  URL    : https://opengameart.org/content/break-some-blocks
+  License: CC0 1.0 — https://creativecommons.org/publicdomain/zero/1.0/
+  Changes: cracked uses the "shattering" blocks, classic-shine the plain ones (pink block for T); the gray
+  block was lightened / darkened for the hold and garbage blocks.
+
+symbols.png
+  Source : "Colorful Bricks" — Iwan Gabovitch
+  URL    : https://opengameart.org/content/colorful-bricks
+  License: CC0 1.0 — https://creativecommons.org/publicdomain/zero/1.0/
+  Changes: rendered from the SVG files; the pill brick was painted orange for L and gray for hold; the
+  hatched gray brick is garbage.
+
+pixel-arcade.png
+  Source : "Arcade Pack" — Buch
+  URL    : https://opengameart.org/content/arcade-pack
+  License: CC0 1.0 — https://creativecommons.org/publicdomain/zero/1.0/
+  Changes: the 16x16 square piece of each color, scaled up 6x; the blue one was turned purple for T.
+
 "Tetris" is a trademark; these skins have no official connection to Tetris or TETR.IO.

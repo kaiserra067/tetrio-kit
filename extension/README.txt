@@ -19,17 +19,18 @@ Usage
   They all use the same clear, hatched ghost; set its color in the ghost color row (e.g. a black ghost on a
   white board). The add-on also draws 6 more skins: "Glass", "Neon", "Pixel", "Candy", "Metal" and "Pastel".
   Built-in skins are drawn inside the add-on; the shared ghost is in presets\.
-- Community skins: Skin tab > "Community skins" has 8 more: "Bevel", "Glossy Square", "Sticker", "Cute"
-  (smiling blocks), "Watercolor", "Marble", "Stone Wall" and "Retro Console". They were made from openly
-  licensed (CC0 / CC BY) block art shared online (Kenney, antony_morar, TinyWorlds, devurandom — OpenGameArt)
+- Community skins: Skin tab > "Community skins" has 12 more: "Bevel", "Glossy Square", "Sticker", "Cute"
+  (smiling blocks), "Watercolor", "Marble", "Stone Wall", "Retro Console", "Cracked", "Classic Shine",
+  "Symbols" and "Pixel Arcade". They were made from openly licensed (CC0 / CC BY) block art shared online
+  (Kenney, antony_morar, TinyWorlds, devurandom, Color Optimist, Iwan Gabovitch, Buch — OpenGameArt)
   and arranged in TETR.IO's layout. Hover a skin to see its author and license; details and links are in
   presets\skins\CREDITS.txt.
 - Garbage blocks: Skin tab > "Garbage blocks". Changes how incoming garbage lines look, on top of whatever
   skin you use (including the game's own).
   * Default (first button): no change; the skin's own garbage stays.
-  * TETR.IO black / TETR.IO gray: the game's own piece (same edge texture), black or in the game's normal
-    garbage gray.
-  * Black from skin / Gray from skin: the same, from the selected skin's piece (your uploaded skins and the
+  * TETR.IO black / gray / red: the game's own piece (same edge texture), black, in the game's normal
+    garbage gray or deep red.
+  * Black / Gray / Red from skin: the same, from the selected skin's piece (your uploaded skins and the
     built-in ones; with no skin selected the game's piece is used). These are made when the game loads.
   * Flat black, Hatched, Light gray (for a light board), Dark red.
   * Your image: "+ Upload your own garbage block" and pick one block image (the center is used if it isn't
@@ -88,6 +89,14 @@ Usage
   pitch a little on each step (adjustable), lengthens the sound as the combo rises like in the game (can be
   turned off) and matches loudness to the game's combo sounds. Making a new set deletes the old one.
   "Other sounds" lists all of the game's sounds (the list fills after opening TETR.IO once with the add-on on).
+- Music (Sounds tab): add your own songs with "Add music" (MP3, OGG, WAV, M4A; up to 25 MB each, several at
+  once). "Playlist" plays your songs instead of all of the game's music (random or list order; menus can keep
+  the game's music); "Song by song" lets you pick which of the game's songs each of yours replaces, one by one
+  or a whole group (menu, calm, battle, special) at once. Each song's loudness is measured when you add it and
+  it plays as loud as the game's music; the game's own music volume still applies, and each song has its own
+  volume slider. Your songs loop from start to end. The "zenith tower" music can't be replaced.
+  Music files aren't included in backups or in "Save for desktop"; add them on each device. On TETR.IO Desktop
+  they are kept in %APPDATA%\tetrio-desktop\tetrio-skin\music.
 - Turning the add-on on/off: the "Add-on on" switch at the very top. Turn it off and press "Reload game" and
   the game runs as if the add-on weren't installed; your settings are kept and come back when you turn it on.
 - Game tab > "Skip end-of-game banners" (on by default): the results screen opens without waiting for the
@@ -166,7 +175,8 @@ Settings (F9): press F9 in game; the same panel as the Brave add-on opens in a s
   fullscreen it puts back the window's caption style (no title bar appears; windowed mode is unchanged).
   Electron can't change a window style itself, so a small hidden helper does it: the file
   %APPDATA%\tetrio-desktop\tetrio-skin\win-fix.ps1 is written at startup and run with PowerShell while
-  TETR.IO is open (no window opens; it only changes that one style bit of TETR.IO's own window).
+  TETR.IO is open (no window opens; it only changes that one style bit of TETR.IO's own window). It also
+  tells the taskbar that the window is fullscreen, so the taskbar stays hidden behind the game.
 F9 > More > "Desktop" (desktop only): TETR.IO and add-on versions, buttons that open the log file, the
   settings folder and TETR.IO's install folder, and the auto-reinstall switch.
 F9 > More > "Uninstall add-on": TETR.IO closes, the add-on is deleted (the names are changed back) and
