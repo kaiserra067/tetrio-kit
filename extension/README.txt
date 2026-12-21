@@ -160,6 +160,13 @@ Settings (F9): press F9 in game; the same panel as the Brave add-on opens in a s
   cursor moves invisibly, clicks work, Alt+Tab fixes it). The add-on runs TETR.IO without the fullscreen mode
   that causes this (Chromium: --disable-direct-composition); FPS doesn't change. It can be turned off under
   F9 > More > Desktop > "Prevent cursor freeze in fullscreen" (takes effect after restarting TETR.IO).
+  Copies of TETR.IO in Alt+Tab: in fullscreen Windows 11's Alt+Tab could fill up with copies of the game
+  window (one more each time you switched back to the game, and when the title changed at match start/end or
+  while queueing; they only went away when Explorer restarted). The add-on prevents this: while TETR.IO is
+  fullscreen it puts back the window's caption style (no title bar appears; windowed mode is unchanged).
+  Electron can't change a window style itself, so a small hidden helper does it: the file
+  %APPDATA%\tetrio-desktop\tetrio-skin\win-fix.ps1 is written at startup and run with PowerShell while
+  TETR.IO is open (no window opens; it only changes that one style bit of TETR.IO's own window).
 F9 > More > "Desktop" (desktop only): TETR.IO and add-on versions, buttons that open the log file, the
   settings folder and TETR.IO's install folder, and the auto-reinstall switch.
 F9 > More > "Uninstall add-on": TETR.IO closes, the add-on is deleted (the names are changed back) and
