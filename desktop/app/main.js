@@ -736,6 +736,96 @@ cp.exec = function (command, ...rest) {
 
 app.on('ready', () => setTimeout(backupSelf, 8000));
 
+// ---------------------------------------------------------------- fullscreen → copies of the game in Alt+Tab
+// In fullscreen Chromium removes the window's caption style (WS_CAPTION). For a window without it, every focus
+// change (WM_NCACTIVATE) and every title change (WM_SETTEXT) is handled under a "redraw lock" that turns WS_VISIBLE
+// off and back on for a few milliseconds. Windows 11's Alt+Tab takes each of these as a new window and adds another
+// "TETR.IO" (live thumbnail, title of that moment: "Game starting!", the queue timer "0:22 • TETR.IO" ...) that only
+// goes away when Explorer restarts. The game changes its title at match start/end and while queueing, so copies pile up.
+// Fix: while fullscreen we put WS_CAPTION back. In fullscreen Chromium makes the whole window client area itself, so
+// no title bar appears, and with the caption style present Chromium skips the redraw lock. Leaving fullscreen
+// restores the style saved before entering it, so windowed mode is unchanged.
+// Electron can't change a window style, so a small hidden PowerShell helper does it: started once, it gets window
+// handles on stdin and only touches windows whose caption style is missing. The script is written at startup
+// (%APPDATA%\tetrio-desktop\tetrio-skin\win-fix.ps1); the add-on ships no ready-made script.
+const WIN_FIX_FILE = path.join(DATA_DIR, 'win-fix.ps1');
+const WIN_FIX_PS = [
+  '$ErrorActionPreference = "SilentlyContinue"',
+  "Add-Type @'",
+  'using System; using System.Runtime.InteropServices;',
+  'public static class TskinWin {',
+  '  [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);',
+  '  [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);',
+  '  [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int i, int v);',
+  '  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f);',
+  '  public static string Fix(long v) {',
+  '    IntPtr h = new IntPtr(v);',
+  '    if (!IsWindow(h)) return "gone";',
+  '    int s = GetWindowLong(h, -16);',
+  '    if ((s & 0x00C00000) == 0x00C00000) return "ok";',
+  '    SetWindowLong(h, -16, s | 0x00C00000);',
+  '    SetWindowPos(h, IntPtr.Zero, 0, 0, 0, 0, 0x0237); // NOSIZE|NOMOVE|NOZORDER|NOACTIVATE|FRAMECHANGED|NOOWNERZORDER',
+  '    return "fixed";',
+  '  }',
+  '}',
+  "'@",
+  '[Console]::Out.WriteLine("ready")',
+  'while (($line = [Console]::In.ReadLine()) -ne $null) {',
+  '  $line = $line.Trim()',
+  '  if ($line) { [Console]::Out.WriteLine([TskinWin]::Fix([long]$line)) }',
+  '}'
+].join('\r\n') + '\r\n';
+
+let winFix = null;
+const winFixProc = () => {
+  if (winFix) return winFix;
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    let old = null;
+    try { old = fs.readFileSync(WIN_FIX_FILE, 'utf8'); } catch (_) { /* none */ }
+    if (old !== WIN_FIX_PS) fs.writeFileSync(WIN_FIX_FILE, WIN_FIX_PS);
+    const p = cp.spawn('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', WIN_FIX_FILE], {
+      stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true
+    });
+    let fixed = 0;
+    p.stdout.on('data', (d) => {
+      const n = (String(d).match(/fixed/g) || []).length;
+      if (n && fixed++ === 0) log('fullscreen: caption style put back (Alt+Tab copies fix)');
+    });
+    p.stdin.on('error', () => { /* helper gone */ });
+    p.on('error', (e) => { log('fullscreen fix helper could not start:', e.message); if (winFix === p) winFix = null; });
+    p.on('exit', () => { if (winFix === p) winFix = null; });
+    winFix = p;
+  } catch (e) {
+    log('fullscreen fix helper could not start:', e.message);
+    winFix = null;
+  }
+  return winFix;
+};
+
+const fixFullscreenStyle = (w) => {
+  try {
+    if (process.platform !== 'win32' || !w || w.isDestroyed() || !w.isFullScreen()) return;
+    const p = winFixProc();
+    if (!p) return;
+    const b = w.getNativeWindowHandle();
+    const hwnd = b.length >= 8 ? b.readBigUInt64LE(0) : BigInt(b.readUInt32LE(0));
+    p.stdin.write(hwnd.toString() + '\n');
+  } catch (e) {
+    log('fullscreen fix failed:', e.message);
+  }
+};
+
+app.on('browser-window-created', (_e, w) => {
+  if (process.platform !== 'win32') return;
+  const soon = () => setTimeout(() => fixFullscreenStyle(w), 100);
+  w.on('enter-full-screen', soon);
+  w.on('show', soon);
+  w.on('focus', () => fixFullscreenStyle(w)); // cheap: the helper only changes a window whose style is missing
+  w.webContents.once('did-finish-load', soon); // the game may start in fullscreen (no enter-full-screen event)
+});
+app.on('will-quit', () => { try { if (winFix) winFix.stdin.end(); } catch (_) { /* ignore */ } });
+
 // ---------------------------------------------------------------- start the real app
 // The real app opens its loading screen relative to app.getAppPath() (win.loadFile('index.html'));
 // so we report the app path as tetrio.asar.

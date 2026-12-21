@@ -170,6 +170,13 @@ Ayarlar (F9): oyundayken F9'a bas; Brave'deki eklenti panelinin aynısı ayrı b
   kalıyor (imleç görünmeden hareket ediyor, tıklamalar çalışıyor, Alt+Tab düzeltiyor). Eklenti TETR.IO'yu bu
   durumun oluştuğu tam ekran modu olmadan çalıştırır (Chromium: --disable-direct-composition); FPS değişmez.
   F9 > Diğer > Masaüstü > "Tam ekranda imleç donmasını önle" ile kapatılabilir (TETR.IO'yu kapatıp açınca geçerli olur).
+  Alt+Tab'de TETR.IO kopyaları: tam ekranda Windows 11'in Alt+Tab listesi oyun penceresinin kopyalarıyla
+  dolabiliyordu (oyuna her geri dönüşte, maç başı/sonu ve sıra beklerken başlık her değiştiğinde bir tane
+  daha; ancak Gezgin yeniden başlayınca gidiyordu). Eklenti bunu önler: TETR.IO tam ekrandayken pencerenin
+  başlık stilini geri koyar (başlık çubuğu görünmez; pencereli mod değişmez). Electron pencere stilini kendisi
+  değiştiremediği için bunu küçük, gizli bir yardımcı yapar: açılışta
+  %APPDATA%\tetrio-desktop\tetrio-skin\win-fix.ps1 dosyası yazılır ve TETR.IO açıkken PowerShell ile çalışır
+  (pencere açılmaz; sadece TETR.IO'nun kendi penceresinin o tek stil bitini değiştirir).
 F9 > Diğer > "Masaüstü" (sadece masaüstünde görünür): TETR.IO ve eklenti sürümü, log dosyasını,
   ayar klasörünü ve TETR.IO'nun kurulum klasörünü açan düğmeler, otomatik geri kurma anahtarı.
 F9 > Diğer > "Eklentiyi kaldır": TETR.IO kapanır, eklenti silinir (adlar geri değiştirilir) ve TETR.IO

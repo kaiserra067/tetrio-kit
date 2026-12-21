@@ -123,6 +123,8 @@ same files are inside both zips.
 - **What about holiday events?** The add-on works with TETR.IO's winter event (its festive skin, board,
   backgrounds and sounds are replaced by yours). Snow on the stack is the game's own: turn it off in the game's
   CONFIG with "add salt to the board", or turn the whole event look off with "i'm a grinch".
+- **Alt+Tab fills up with copies of TETR.IO (Desktop, fullscreen)?** Fixed in 1.12.1: update the add-on, then
+  restart Explorer once (or sign out) to clear the copies that are already there.
 - **Something broke after a TETR.IO update?** Turn the add-on off with the switch at the top (or "Back to
   default") and open an [issue](../../issues).
 
