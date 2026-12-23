@@ -1,8 +1,9 @@
 // Master switch (turn the add-on on/off) and the "Game" tab.
 // chrome.storage.local.master: false = add-on off (on if missing)
-// chrome.storage.local.game: { skipEnd: bool } (on if missing)
+// chrome.storage.local.game: { skipEnd, centerSelf, fpsCap, reloadGuard, log }
 (() => {
-  let game = { skipEnd: true };
+  let game = { skipEnd: false };
+  const saveGame = async () => { PanelSync.mine('game', game); await chrome.storage.local.set({ game }); };
 
   const renderMaster = (on) => {
     $('master').checked = on;
@@ -21,25 +22,25 @@
 
   $('skipEnd').addEventListener('change', async () => {
     game.skipEnd = $('skipEnd').checked;
-    await chrome.storage.local.set({ game });
+    await saveGame();
     setMsg(game.skipEnd ? 'End-of-game banners will be skipped.' : 'End-of-game banners will play normally.', 'ok');
   });
 
-  // Ad blocking: background.js does the actual work (turns the rule set on/off when the setting changes).
-  $('adblock').addEventListener('change', async () => {
-    game.adblock = $('adblock').checked;
-    await chrome.storage.local.set({ game });
-    setMsg(game.adblock
-      ? 'Ads will be blocked. Reload the game and it opens ad-free.'
-      : 'Ad blocking turned off. Ads come back after reloading the game.', 'ok');
-  });
-
   // For TETR.IO Desktop: save all settings as a file to Downloads (desktop/app/main.js reads it).
-  // Music files (musf_*) are large and stay out of saved settings and backups; add them again after importing.
-  const withoutMusicFiles = (all) => Object.fromEntries(Object.entries(all).filter(([k]) => !k.startsWith('musf_')));
+  // Music (the files and the song list) stays out of saved settings and backups; a list without its songs would be
+  // useless in the other browser. The keys that only matter on this computer stay out too.
+  const SKIP_KEYS = new Set(['needsReload', 'loadedSig', 'music', 'importUndo', 'importUndoAt']);
+  const forExport = (all) => Object.fromEntries(Object.entries(all).filter(([k]) => !k.startsWith('musf_') && !SKIP_KEYS.has(k)));
+
+  // All settings except the music files and the "undo" copy: they can be hundreds of MB and nobody here needs them
+  const readAll = async () => {
+    const st = chrome.storage.local;
+    if (!st.getKeys) return st.get(null); // older browsers; on desktop these two aren't among the settings anyway
+    return st.get((await st.getKeys()).filter((k) => !k.startsWith('musf_') && k !== 'importUndo'));
+  };
 
   $('exportDesktop').addEventListener('click', async () => {
-    const data = withoutMusicFiles(await chrome.storage.local.get(null));
+    const data = forExport(await readAll());
     const file = {
       app: 'tetrio-skin',
       version: chrome.runtime.getManifest().version,
@@ -54,21 +55,18 @@
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
-    setMsg('Settings saved to Downloads. They load when you reopen TETR.IO Desktop.', 'ok');
+    setMsg('Settings saved to Downloads. TETR.IO Desktop asks about them the next time it starts.', 'ok');
   });
 
   // ---- Back up settings: export / import ----
   // Same file format as "Save for desktop": { app: 'tetrio-skin', version, savedAt, data }
-  const SKIP_KEYS = new Set(['needsReload']);
-  const today = () => { // yerel tarih (toISOString UTC verir)
+  const today = () => { // local date (toISOString gives UTC)
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   };
 
   $('exportAll').addEventListener('click', async () => {
-    const all = withoutMusicFiles(await chrome.storage.local.get(null));
-    const data = {};
-    for (const [k, v] of Object.entries(all)) if (!SKIP_KEYS.has(k)) data[k] = v;
+    const data = forExport(await readAll());
     const text = JSON.stringify({ app: 'tetrio-skin', version: chrome.runtime.getManifest().version, savedAt: new Date().toISOString(), data });
     const name = `tetrio-kit-backup-${today()}.json`;
     if (window.tskinDesktop) {
@@ -95,10 +93,27 @@
     const f = $('importFile').files[0];
     if (!f) return;
     try {
-      const raw = JSON.parse((await f.text()).replace(/^\uFEFF/, ''));
-      const data = raw && raw.app === 'tetrio-skin' && raw.data && typeof raw.data === 'object' ? raw.data : null;
-      if (!data || Array.isArray(data)) throw new Error('This isn\'t a TETR.IO Kit backup.');
+      let raw = null;
+      try { raw = JSON.parse((await f.text()).replace(/^\uFEFF/, '')); } catch (_) { /* not one of our files */ }
+      const found = raw && raw.app === 'tetrio-skin' && raw.data && typeof raw.data === 'object' ? raw.data : null;
+      if (!found || Array.isArray(found)) throw new Error('This isn\'t a backup of this add-on.');
+      // Someone else's file must not be able to point the add-on at another server (clean.js)
+      const { data, dropped } = TSkinClean.clean(found);
+      if (!Object.keys(data).length) throw new Error('There are no settings in this file.');
+      const now = await readAll();
       pendingImport = data;
+      const notes = [];
+      if (TSkinClean.newer(raw.version, chrome.runtime.getManifest().version)) {
+        notes.push(window.tskinT('This backup comes from a newer version ({0}); some settings may be missing.', String(raw.version).slice(0, 20)));
+      }
+      if (dropped) notes.push(window.tskinT('{0} invalid entries were left out.', String(dropped)));
+      const gone = TSkinClean.lost(now, data);
+      if (gone.skins + gone.ghosts + gone.backgrounds + gone.sounds) {
+        notes.push(window.tskinT('Not in this file, so removed here: {0} saved skins, {1} ghosts, {2} backgrounds, {3} sound settings.',
+          String(gone.skins), String(gone.ghosts), String(gone.backgrounds), String(gone.sounds)));
+      }
+      $('importNotes').textContent = notes.join(' ');
+      $('importNotes').hidden = !notes.length;
       const n = (k) => (Array.isArray(data[k]) ? data[k].length : 0);
       const sfxCount = data.sfx && data.sfx.map ? Object.keys(data.sfx.map).length : 0;
       const when = raw.savedAt ? new Date(raw.savedAt).toLocaleString((window.TSkinI18n && TSkinI18n.lang) || 'en') : 'unknown';
@@ -110,21 +125,50 @@
       setMsg('Couldn\'t read the backup: ' + (e.message || e), 'err');
     }
   });
+  // Puts "data" in place of the settings here; the ones from before are kept for "Undo last import".
+  // Order matters: first the copy, then the new values, and only then the old keys go. If something fails on the way
+  // (e.g. the disk is full), nothing is lost.
+  const replaceSettings = async (data) => {
+    // Your music isn't in backups: the music files and settings you have now stay. So do this computer's own things.
+    const keep = (k) => k.startsWith('musf_') || ['music', 'loadedSig', 'importUndo', 'importUndoAt'].includes(k) ||
+      (k === 'lang' && !data.lang) || (k === 'desktop' && window.tskinDesktop);
+    if (window.tskinDesktop) delete data.desktop;
+    const now = await readAll();
+    await chrome.storage.local.set({
+      importUndo: { app: 'tetrio-skin', version: chrome.runtime.getManifest().version, savedAt: new Date().toISOString(), data: forExport(now) }
+    });
+    await chrome.storage.local.set({ ...data, importUndoAt: Date.now(), needsReload: true });
+    const old = Object.keys(now).filter((k) => !keep(k) && !(k in data));
+    if (old.length) await chrome.storage.local.remove(old);
+    setTimeout(() => location.reload(), 600); // redraw the panel with the new settings
+  };
   $('importApply').addEventListener('click', async () => {
     if (!pendingImport) return;
     const data = pendingImport;
     closeImport();
     try {
-      // Your music isn't in backups: keep the music files and the music settings you have now
-      const { music } = await chrome.storage.local.get('music');
-      const old = Object.keys(await chrome.storage.local.get(null)).filter((k) => !k.startsWith('musf_'));
-      if (old.length) await chrome.storage.local.remove(old);
-      await chrome.storage.local.set({ ...withoutMusicFiles(data), ...(music ? { music } : {}), needsReload: true });
+      await replaceSettings(data);
       setMsg('Backup loaded.', 'ok');
-      setTimeout(() => location.reload(), 600); // redraw the panel with the new settings
     } catch (e) {
       setMsg('Couldn\'t load the backup: ' + (e.message || e), 'err');
     }
+  });
+
+  // Undo: swaps the two, so a second press brings the imported settings back
+  const showUndo = (at) => { $('importUndo').hidden = !at; };
+  chrome.storage.local.get('importUndoAt').then(({ importUndoAt }) => showUndo(importUndoAt));
+  chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && ch.importUndoAt) showUndo(ch.importUndoAt.newValue); });
+  $('importUndo').addEventListener('click', async () => {
+    $('importUndo').disabled = true;
+    try {
+      const { importUndo } = await chrome.storage.local.get('importUndo');
+      if (!importUndo || !importUndo.data || typeof importUndo.data !== 'object') throw new Error('file not found');
+      await replaceSettings(forExport(importUndo.data));
+      setMsg('Your settings from before the import are back.', 'ok');
+    } catch (e) {
+      setMsg('Couldn\'t load the backup: ' + (e.message || e), 'err');
+    }
+    $('importUndo').disabled = false;
   });
 
   // ---- Desktop (only in the settings window of TETR.IO Desktop) ----
@@ -159,10 +203,39 @@
     $('dkOpenData').addEventListener('click', () => d.open('data'));
     $('dkOpenInstall').addEventListener('click', () => d.open('install'));
     $('dkUninstall').addEventListener('click', () => d.uninstall());
-    chrome.storage.local.get('desktop').then(({ desktop }) => {
+    const showDesktop = (desktop) => {
       $('autoRepair').checked = !(desktop && desktop.autoRepair === false);
       $('cursorFix').checked = !(desktop && desktop.cursorFix === false);
+      $('altTabFix').checked = !(desktop && desktop.altTabFix === false);
+    };
+    chrome.storage.local.get('desktop').then(({ desktop }) => showDesktop(desktop));
+    chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && ch.desktop) showDesktop(ch.desktop.newValue); });
+    $('altTabFix').addEventListener('change', async () => {
+      const { desktop = {} } = await chrome.storage.local.get('desktop');
+      desktop.altTabFix = $('altTabFix').checked;
+      await chrome.storage.local.set({ desktop });
+      setMsg(desktop.altTabFix ? 'Alt+Tab fix on.' : 'Alt+Tab fix off. The helper has stopped.', 'ok');
     });
+
+    // First run: the two Windows fixes are the player's choice (shown after the language choice)
+    const askFixes = () => {
+      const box = $('deskFirst');
+      if (!info.firstRun || !box.hidden) return;
+      box.hidden = false;
+      $('dfGo').focus();
+    };
+    $('dfGo').addEventListener('click', async () => {
+      const { desktop = {} } = await chrome.storage.local.get('desktop');
+      desktop.cursorFix = $('dfCursor').checked;
+      desktop.altTabFix = $('dfAltTab').checked;
+      desktop.asked = true;
+      await chrome.storage.local.set({ desktop });
+      info.firstRun = false;
+      $('deskFirst').hidden = true;
+      setMsg('Saved. Fully close and reopen TETR.IO for it to take effect.', 'ok');
+    });
+    chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && ch.lang) askFixes(); });
+    chrome.storage.local.get('lang').then(({ lang }) => { if (lang) askFixes(); });
     $('cursorFix').addEventListener('change', async () => {
       const { desktop = {} } = await chrome.storage.local.get('desktop');
       desktop.cursorFix = $('cursorFix').checked;
@@ -179,9 +252,129 @@
     });
   }
 
+  $('reloadGuard').addEventListener('change', async () => {
+    game.reloadGuard = $('reloadGuard').checked;
+    await saveGame();
+    setMsg(game.reloadGuard
+      ? 'During a match F5 and Ctrl+R will need a second press.'
+      : 'F5 and Ctrl+R will reload right away, also during a match.', 'ok');
+  });
+
+  // ---- The game's own language (gamelang.js in the game page) ----
+  // chrome.storage.local.gameTr = { on, lang }. Applies to open TETR.IO pages right away, without a reload.
+  {
+    const on = $('gameTrOn'), sel = $('gameTrLang');
+    for (const [code, name] of Object.entries(window.TSkinI18n.NAMES)) {
+      if (code === 'en') continue; // the game's own language
+      const o = document.createElement('option');
+      o.value = code;
+      o.textContent = name;
+      sel.appendChild(o);
+    }
+    let gameTr = { on: false, lang: null };
+    const panelLang = () => (window.TSkinI18n.lang === 'en' ? 'tr' : window.TSkinI18n.lang);
+    const show = (v) => {
+      gameTr = { on: !!(v && v.on), lang: (v && v.lang) || null };
+      on.checked = gameTr.on;
+      sel.value = gameTr.lang || panelLang();
+    };
+    const save = async () => {
+      gameTr = { on: on.checked, lang: sel.value };
+      await chrome.storage.local.set({ gameTr });
+      const name = window.TSkinI18n.NAMES[gameTr.lang];
+      setMsg(gameTr.on ? `The game's menus are now in ${name}.` : 'The game\'s menus are back to English.', 'ok');
+    };
+    on.addEventListener('change', save);
+    sel.addEventListener('change', () => {
+      if (on.checked) save();
+      else chrome.storage.local.set({ gameTr: { on: false, lang: sel.value } });
+    });
+    chrome.storage.local.get('gameTr').then((r) => show(r.gameTr));
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== 'local') return;
+      if (changes.gameTr) show(changes.gameTr.newValue);
+      else if (changes.lang && !gameTr.lang) setTimeout(() => show(gameTr), 0); // no choice yet: follow the panel's language
+    });
+  }
+
+  // ---- What's working now: inject.js counters from the open game ----
+  const FEATURES = [
+    // [name, is it on?, how many times it did something (null = can't be counted)]
+    // Each image feature has its own counter (stats.img): one can stop working after a game update while the others go on
+    ['Skin', (o) => o.skin, (s) => s.img.skin], ['Ghost', (o) => o.ghost, (s) => (s.on.ghostStyle ? s.ghosts : s.img.ghost)],
+    ['Garbage blocks', (o) => o.garbage, (s) => s.img.garbage], ['Garbage color by height', (o) => o.fade, (s) => s.fade], ['Background', (o) => o.bg, (s) => s.img.bg],
+    ['Board', (o) => o.board, (s) => s.img.board], ['Design', (o) => o.theme, (s) => s.img.theme], ['Placed pieces', (o) => o.stack, (s) => s.stackRecolored],
+    ['Custom sounds', (o) => o.sfx, (s) => s.soundsReplaced + s.soundsMuted], ['Custom music', (o) => o.music, (s) => s.musicReplaced],
+    ['Skip end-of-game banners', (o) => o.skipEnd, (s) => s.endSkips], ['My board always in the center', (o) => o.centerSelf, (s) => s.layouts],
+    ['FPS limit', (o) => o.fpsCap, (s) => s.fpsCapped]
+  ];
+  const showStats = async () => {
+    const box = $('statsList');
+    box.textContent = '';
+    const line = (name, state, cls) => {
+      const dt = document.createElement('dt');
+      dt.textContent = name;
+      const dd = document.createElement('dd');
+      dd.textContent = state;
+      if (cls) dd.className = cls;
+      box.append(dt, dd);
+    };
+    let stats = null;
+    for (const t of await gameTabs()) {
+      const r = await askTab(t.id, { type: 'tskin:stats' });
+      if (r && r.stats && r.stats.img) { stats = r.stats; break; }
+    }
+    if (!stats) {
+      $('statsNote').textContent = 'No open TETR.IO found. Open or reload the game first.';
+      return;
+    }
+    const on = FEATURES.filter(([, isOn]) => isOn(stats.on || {}));
+    for (const [name, , count] of on) {
+      const n = count(stats) || 0;
+      line(name, n ? `Working (${n})` : 'Not used yet', n ? 'good' : '');
+    }
+    for (const e of stats.errors || []) line('Problem', e, 'bad');
+    $('statsNote').textContent = on.length
+      ? 'Some features only start in a match. If one stays at "Not used yet" after playing, a TETR.IO update may have broken it.'
+      : 'No feature is on in the open game.';
+  };
+  $('statsShow').addEventListener('click', showStats);
+
+  // Texts the open game showed without a translation (gamelang.js, inject.js)
+  $('trMissed').addEventListener('click', async () => {
+    const all = new Set();
+    let asked = false;
+    for (const t of await gameTabs()) {
+      const r = await askTab(t.id, { type: 'tskin:trmiss' });
+      if (!r || !r.texts) continue;
+      asked = true;
+      for (const s of r.texts.menu || []) all.add(s);
+      for (const s of r.texts.match || []) all.add('[match] ' + s);
+    }
+    if (!all.size) {
+      setMsg(asked ? 'No untranslated text seen yet. Play a match and try again.' : 'Turn the translation on and open the game first.');
+      return;
+    }
+    try {
+      const text = [...all].join('\n');
+      await navigator.clipboard.writeText(text).catch((e) => { // some windows don't allow it: the older way
+        const box = document.createElement('textarea');
+        box.value = text;
+        document.body.append(box);
+        box.select();
+        const done = document.execCommand('copy');
+        box.remove();
+        if (!done) throw e;
+      });
+      setMsg(`${all.size} texts copied. Check for player names before you share them.`, 'ok');
+    } catch (e) {
+      setMsg('Couldn\'t copy: ' + (e.message || e), 'err');
+    }
+  });
+
   $('centerSelf').addEventListener('change', async () => {
     game.centerSelf = $('centerSelf').checked;
-    await chrome.storage.local.set({ game });
+    await saveGame();
     setMsg(game.centerSelf
       ? 'In Tetra League and custom rooms your board will be in the center, opponents small at the sides.'
       : 'The multiplayer screen goes back to the game\'s own layout.', 'ok');
@@ -190,7 +383,7 @@
   // Log: off by default. On: console messages in game; on desktop also log.txt
   $('logOn').addEventListener('change', async () => {
     game.log = $('logOn').checked;
-    await chrome.storage.local.set({ game });
+    await saveGame();
     setMsg(game.log
       ? 'Log on: the add-on will write what it does (console; on desktop also log.txt). Reload the TETR.IO tab.'
       : 'Log off: nothing will be written. Reload the TETR.IO tab.', 'ok');
@@ -209,7 +402,7 @@
     game.fpsCap = cap;
     renderFps();
     if (!changed) return;
-    await chrome.storage.local.set({ game });
+    await saveGame();
     setMsg(cap
       ? `FPS limit set to ${cap}${Number(raw) !== cap ? ' (must be 10–1000)' : ''}. If your monitor is slower, frames are drawn at the monitor rate.`
       : 'FPS limit removed (monitor rate).', 'ok');
@@ -220,12 +413,18 @@
   document.querySelectorAll('.fpsQuick').forEach((b) => b.addEventListener('click', () => setFpsCap(b.dataset.fps)));
 
   chrome.storage.local.get(['master', 'game']).then(({ master, game: saved }) => {
-    if (saved) game = { ...game, ...saved };
+    adoptGame(saved);
     renderMaster(master !== false);
-    $('skipEnd').checked = game.skipEnd !== false;
+  });
+  function adoptGame(saved) {
+    game = { skipEnd: false, ...(saved || {}) };
+    $('skipEnd').checked = !!game.skipEnd; // off by default
+    $('reloadGuard').checked = game.reloadGuard !== false; // on by default
     $('centerSelf').checked = !!game.centerSelf;
-    $('adblock').checked = !!game.adblock; // off by default
     $('logOn').checked = !!game.log; // off by default
     renderFps();
-  });
+  }
+  // Changed in another open panel
+  PanelSync.follow('game', adoptGame);
+  PanelSync.follow('master', (v) => renderMaster(v !== false));
 })();

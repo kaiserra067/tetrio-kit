@@ -84,8 +84,10 @@
         if (url) fileWrites[fileKey(id)] = url;
         meta[id] = rest;
       }
-      await chrome.storage.local.set({ ...fileWrites, sfx: { enabled: sfx.enabled, duck: sfx.duck, map: sfx.map, files: meta } });
-      for (const [id, f] of Object.entries(sfx.files)) delete f.url; // bellekte de tutma
+      const next = { enabled: sfx.enabled, duck: sfx.duck, map: sfx.map, files: meta };
+      PanelSync.mine('sfx', next);
+      await chrome.storage.local.set({ ...fileWrites, sfx: next });
+      for (const [id, f] of Object.entries(sfx.files)) delete f.url; // don't keep it in memory either
       if (removeKeys.length) await chrome.storage.local.remove(removeKeys);
       if (msg) setMsg(msg, 'ok');
     } catch (e) {
@@ -367,6 +369,7 @@
     slider.max = '200';
     slider.step = '5';
     slider.value = String(Math.round(vol * 100));
+    slider.setAttribute('aria-label', `${window.tskinT(label)}: ${window.tskinT('Volume')}`);
     const out = document.createElement('output');
     out.textContent = slider.value + '%';
     slider.addEventListener('input', () => { out.textContent = slider.value + '%'; });
@@ -532,12 +535,19 @@
     render();
   });
 
+  // Changed in another open panel
+  PanelSync.follow('sfx', (saved) => {
+    const s = saved || {};
+    sfx = { enabled: s.enabled !== false, duck: s.duck !== false, files: s.files || {}, map: s.map || {} };
+    render();
+  });
+
   chrome.storage.local.get(['sfx', 'sfxNames', 'sfxAtlasUrl']).then(({ sfx: saved, sfxNames, sfxAtlasUrl }) => {
     if (saved) sfx = { enabled: saved.enabled !== false, duck: saved.duck !== false, files: saved.files || {}, map: saved.map || {} };
     // Old versions kept the files inside "sfx": move them to separate keys once
     if (Object.values(sfx.files).some((f) => f && f.url)) save();
     if (Array.isArray(sfxNames)) allNames = sfxNames;
-    if (typeof sfxAtlasUrl === 'string') atlasUrl = sfxAtlasUrl;
+    if (typeof sfxAtlasUrl === 'string' && /^https:\/\/tetr\.io\//.test(sfxAtlasUrl)) atlasUrl = sfxAtlasUrl;
     render();
   });
 

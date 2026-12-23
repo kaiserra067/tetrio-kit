@@ -1,0 +1,37 @@
+name: Problem with the add-on
+description: Something doesn't work with RA Kit for TETR.IO
+body:
+  - type: checkboxes
+    attributes:
+      label: Before you send
+      options:
+        - label: The problem goes away when I turn the add-on off and reload the game. (If not, it isn't caused by this add-on.)
+          required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where do you play?
+      options: [Brave, Chrome, Edge, TETR.IO Desktop, Other]
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: Add-on version
+      description: Shown next to the name at the top of the panel
+    validations: { required: true }
+  - type: input
+    id: game
+    attributes:
+      label: TETR.IO version
+      description: Shown in the game's menu
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations: { required: true }
+  - type: textarea
+    id: log
+    attributes:
+      label: Log (optional)
+      description: More > "Keep a log", reload the game, then copy the lines that start with [RA Kit] (browser - F12 console) or log.txt (desktop). Check that it holds nothing private.
+      render: text

@@ -1,4 +1,4 @@
-TETR.IO Kit (formerly TETR.IO Skin Yükleyici) — Install (Brave / Chrome / Edge)
+RA Kit for TETR.IO (formerly TETR.IO Kit) — Install (Brave / Chrome / Edge)
 (Türkçe: README.tr.txt)
 
 1. Extract tetrio-kit-extension zip into a folder (e.g. Documents\tetrio-kit). Don't delete the folder; the add-on runs from it.
@@ -17,39 +17,49 @@ Usage
   "Default" (the game's own skin), "Clean Pro" (flat blocks, thin edge), "Flat Color" (each piece in its own
   color, no edge) or "Mono" (one color; pick it with the color buttons below or "Custom").
   They all use the same clear, hatched ghost; set its color in the ghost color row (e.g. a black ghost on a
-  white board). The add-on also draws 6 more skins: "Glass", "Neon", "Pixel", "Candy", "Metal" and "Pastel".
+  white board). The add-on also draws 10 more skins: "Glass", "Neon", "Pixel", "Candy", "Metal", "Pastel",
+  "Arcade Gloss" (beveled, strong shine), "16-bit" and "Pixel Jelly" (pixel art), and "Color-blind friendly".
   Built-in skins are drawn inside the add-on; the shared ghost is in presets\.
-- Community skins: Skin tab > "Community skins" has 12 more: "Bevel", "Glossy Square", "Sticker", "Cute"
+- Community skins: Skin tab > "Community skins" has 19 more: "Bevel", "Glossy Square", "Sticker", "Cute"
   (smiling blocks), "Watercolor", "Marble", "Stone Wall", "Retro Console", "Cracked", "Classic Shine",
-  "Symbols" and "Pixel Arcade". They were made from openly licensed (CC0 / CC BY) block art shared online
-  (Kenney, antony_morar, TinyWorlds, devurandom, Color Optimist, Iwan Gabovitch, Buch — OpenGameArt)
+  "Symbols", "Pixel Arcade", "Pixel Ruby", "Pixel Plate", "Arcade Gem", "Puzzle Panel", "Crystal",
+  "Gloss Button" and "Soft Fold". They were made from openly licensed (CC0 / CC BY) block art shared online
+  (Kenney, antony_morar, TinyWorlds, devurandom, Color Optimist, Iwan Gabovitch, Buch, Kutejnikov,
+  R3tr0BoiDX, Haley Halcyon, Matriax, PunyGames — OpenGameArt)
   and arranged in TETR.IO's layout. Hover a skin to see its author and license; details and links are in
   presets\skins\CREDITS.txt.
 - Garbage blocks: Skin tab > "Garbage blocks". Changes how incoming garbage lines look, on top of whatever
   skin you use (including the game's own).
   * Default (first button): no change; the skin's own garbage stays.
+  * From skin: the selected skin's piece (your uploaded skins and the built-in ones) in the color you pick
+    from the row below: black, gray, red, blue, green, purple, orange or "Custom". With no skin selected the
+    game's piece is used.
   * TETR.IO black / gray / red: the game's own piece (same edge texture), black, in the game's normal
-    garbage gray or deep red.
-  * Black / Gray / Red from skin: the same, from the selected skin's piece (your uploaded skins and the
-    built-in ones; with no skin selected the game's piece is used). These are made when the game loads.
+    garbage gray or deep red. These and "From skin" are made when the game loads.
   * Flat black, Hatched, Light gray (for a light board), Dark red.
   * Your image: "+ Upload your own garbage block" and pick one block image (the center is used if it isn't
     square). The image is kept in the list even if you switch to another option.
-  Turn it on/off with the switch at the top right. Connected skins keep their own garbage.
+  * Color by height: garbage changes color as it rises. Pick "Rainbow", one of the ready pairs (Lava = black to
+    red) or your own bottom and top color; "Reverse" turns it upside down. The slider sets the row where the top
+    color is reached. The texture still comes from the block picked above. Also works with connected skins.
+  Turn it on/off with the switch at the top right. Connected skins keep their own garbage blocks.
 - Ghost type (the 3 buttons below the ghost color; works with every skin, even with no skin selected):
   * Our ghost (colorless): framed, hatched white ghost.
-  * Our ghost (in the piece's color): the same ghost in the falling piece's color, 50% transparent. With
+  * Our ghost (in the piece's color): the same ghost in the falling piece's color, see-through. With
     Clean Pro / Flat Color / Mono or your own skin, the colors are that skin's colors.
-  * The skin's piece: the ghost becomes your skin's piece itself, 50% transparent and in the piece's color.
+  * The skin's piece: the ghost becomes your skin's piece itself, see-through and in the piece's color.
     With no skin selected TETR.IO's own piece is used.
-  Colored ghosts are drawn at 50% regardless of TETR.IO's SHADOW VISIBILITY setting (if that is at 100%,
-  colored ghosts don't kick in). These options only show the game's "COLORED SHADOW PIECE" setting as on
+  Colored ghosts use the opacity you pick with the slider below them (50% by default), not TETR.IO's SHADOW
+  VISIBILITY setting (if that is at 100%, colored ghosts don't kick in). These options only show the game's "COLORED SHADOW PIECE" setting as on
   while the add-on is on; your saved TETR.IO setting doesn't change. Picking a single ghost color turns the
   ghost type off.
 - Your own skin: click the add-on icon > choose a block skin file > "Save skin".
   Every skin you save stays in "Your skins": click to select, × at the top right deletes (click twice: the
   first click asks "Delete?"). Deleting the skin in use goes back to the default. "Back to default" doesn't
   clear the list.
+- Your own ghost: a ghost file uploaded on its own goes to "Your ghosts" and works with any skin. The one you pick
+  stays when you change the skin, until you pick a ghost color or type; a saved skin with a ghost of its own uses that.
+  If a square skin file looks wrong in the preview, change "Type" under it (simple or connected).
 - Background: in the "Background" card choose an image from your computer. It replaces the game's own
   backgrounds (Quick Play floors included). Every image you upload stays in the list below the card; click
   to select, × (two clicks) deletes. "Custom background on" turns it on/off, "Remove" turns it off (the image
@@ -60,6 +70,11 @@ Usage
   * Grid style: the game's own lines, or a built-in look (lines, dots, crosses, boxes, checker), in any color.
     You can also upload your own grid: one square image repeated in every cell, or a 1024x1024 sheet in
     TETR.IO's grid layout. Brightness still follows "grid visibility" in the game's CONFIG (10% by default).
+  * Design (top of the tab): the HOLD and NEXT panels, the board's frame, its background and the grid in one style: "Neon",
+    "Sakura", "Royal" or "Pixel". "Your own": pick the colors and upload a picture for the titles, or press "Download the
+    template" (512x512, TETR.IO's own queue.png layout), paint over it and upload it. A design also replaces the winter
+    event's look, including the snow on the stack. In Quick Play only the colors of the frame and background change.
+  * Grid styles: Lines, Dots, Crosses, Boxes, Checker, Columns, Carbon, Diamonds, Rivets, or your own picture.
   * Invert colors: the board background turns white and the grid lines black; opacities stay the same.
     The game's text (countdown, GO!, QUAD, COMBO…) gets a black outline so it reads on white.
   * Background color: paints the board's background in one color. The swatches are the colors of the skin
@@ -99,7 +114,17 @@ Usage
   they are kept in %APPDATA%\tetrio-desktop\tetrio-skin\music.
 - Turning the add-on on/off: the "Add-on on" switch at the very top. Turn it off and press "Reload game" and
   the game runs as if the add-on weren't installed; your settings are kept and come back when you turn it on.
-- Game tab > "Skip end-of-game banners" (on by default): the results screen opens without waiting for the
+- Game tab > "Translate TETR.IO" (off by default): turn the switch on and pick a language on its right
+  (Türkçe, Deutsch, Русский, 中文, 日本語, 한국어); the game's menus, settings, buttons and in-match labels
+  (ATTACK, PIECES, COMBO...) change right away, no reload needed. Turn it off and everything is English again. This is an unofficial translation: chat, player
+  and room names, the game's own warnings and legal texts are left as they are, and text without a
+  translation stays in English. The languages of the game and of this panel are separate.
+  In a match, a player whose name is exactly a label (such as "Attack") may be shown translated, only to you.
+  Something still in English? "Copy untranslated texts" under Details lists what the game showed; it stays
+  on your computer unless you send it.
+- Game tab > "Ask before F5 reloads during a match" (on by default): while you're playing, F5 and Ctrl+R only
+  work when pressed twice within 3 seconds.
+- Game tab > "Skip end-of-game banners" (off by default): the results screen opens without waiting for the
   VICTORY, DEFEAT, WINNER!, FINISH and GAME OVER banners (Tetra League, custom rooms, Quick Play, solo).
 - Game tab > "My board always in the center" (off by default): in Tetra League and custom rooms your board
   stays big in the center and the opponents' boards are small, spread left and right in turn. In 1v1 the
@@ -112,17 +137,16 @@ Usage
   frames are skipped). Exact divisors of the monitor rate look smoothest (90 and 60 for 180 Hz); other values
   give uneven frame spacing. The game's speed doesn't change. While the tab is in the background the game's
   own 10 FPS applies. Press F8 in game to check.
-- Game tab > "Block ads" (off by default): cuts tetr.io's connections to ad servers (Freestar, Google ads,
-  Amazon and bidding servers; 44 domains in total, listed in adblock-rules.json). When ads fail to load the
-  game hides the ad boxes itself and switches to its ad-free layout. Only connections made by the tetr.io page
-  are blocked; other sites are not touched. The game's own servers, error reports, payment page and reCAPTCHA
-  are left alone. Reload the game after changing it. It works fine together with Brave Shields.
 - The "Reload game" button at the top is on every tab. It turns amber when a setting that affects the game
   changes; click it to reload open TETR.IO tabs and it goes back to normal.
 - More tab > "Back up settings": "Export" saves all your settings (saved skins, backgrounds, sounds, board,
   game) to one file (tetrio-kit-backup-DATE.json). "Import" lets you pick that file; it shows what's inside,
-  and "Apply" replaces your current settings with the backup. A backup file also moves between the Brave
-  add-on and TETR.IO Desktop.
+  and "Apply" replaces your current settings with the backup (your music stays as it is; anything in the file that
+  isn't a valid setting, such as a link to another server, is left out). It tells you first which of your saved things
+  aren't in the file and would go. "Undo last import" brings the settings from before back; pressing it again swaps
+  them once more. A backup file also moves between the Brave add-on and TETR.IO Desktop.
+- More tab > "What's working now" > "Check": asks the open game which features are doing something. Skin, ghost,
+  garbage, background and board are counted separately, so you can see which one a TETR.IO update has broken.
 - More tab > "Log" > "Keep a log" (off by default): only for troubleshooting. When on, the add-on writes what
   it does to the browser console (F12) and, on desktop, to resources\app\log.txt. When off nothing is
   written and an old log.txt is deleted on the next start.
@@ -130,7 +154,7 @@ Usage
 
 TETR.IO Desktop (desktop app) — the add-on for the desktop app
 Every feature (skin, ghost, background, board, sounds, skipping end banners, centered board, FPS limit,
-ad blocking) also works in TETR.IO Desktop. TETR.IO PLUS is not needed.
+game translation) also works in TETR.IO Desktop. TETR.IO PLUS is not needed.
 
 A) If TETR.IO PLUS is installed, remove it first (TETR.IO PLUS modifies the app's app.asar; the cleanest
    way is to reinstall TETR.IO):
@@ -166,16 +190,19 @@ Settings (F9): press F9 in game; the same panel as the Brave add-on opens in a s
   and remembers its position/size. When you minimize or close it, the game comes to the front and the mouse
   goes back to the game.
   Cursor freeze in fullscreen: with some GPUs (AMD included) the cursor image gets stuck in fullscreen (the
-  cursor moves invisibly, clicks work, Alt+Tab fixes it). The add-on runs TETR.IO without the fullscreen mode
-  that causes this (Chromium: --disable-direct-composition); FPS doesn't change. It can be turned off under
+  cursor moves invisibly, clicks work, Alt+Tab fixes it). The add-on can run TETR.IO without the fullscreen mode
+  that causes this (Chromium: --disable-direct-composition); on some PCs that adds a little latency. New
+  installs are asked on the first start. It can be changed under
   F9 > More > Desktop > "Prevent cursor freeze in fullscreen" (takes effect after restarting TETR.IO).
   Copies of TETR.IO in Alt+Tab: in fullscreen Windows 11's Alt+Tab could fill up with copies of the game
   window (one more each time you switched back to the game, and when the title changed at match start/end or
-  while queueing; they only went away when Explorer restarted). The add-on prevents this: while TETR.IO is
+  while queueing; they only went away when Explorer restarted). The add-on can prevent this (asked on
+  the first start; F9 > More > Desktop > "No duplicate game windows in Alt+Tab"): while TETR.IO is
   fullscreen it puts back the window's caption style (no title bar appears; windowed mode is unchanged).
   Electron can't change a window style itself, so a small hidden helper does it: the file
-  %APPDATA%\tetrio-desktop\tetrio-skin\win-fix.ps1 is written at startup and run with PowerShell while
-  TETR.IO is open (no window opens; it only changes that one style bit of TETR.IO's own window). It also
+  %APPDATA%\tetrio-desktop\tetrio-skin\win-fix.ps1 is written and run with a hidden PowerShell
+  (-ExecutionPolicy Bypass, for that one file only) the first time the game goes fullscreen, until TETR.IO
+  closes. It only changes that one style bit of TETR.IO's own window. With the option off it is never run. It also
   tells the taskbar that the window is fullscreen, so the taskbar stays hidden behind the game.
 F9 > More > "Desktop" (desktop only): TETR.IO and add-on versions, buttons that open the log file, the
   settings folder and TETR.IO's install folder, and the auto-reinstall switch.
@@ -183,8 +210,8 @@ F9 > More > "Uninstall add-on": TETR.IO closes, the add-on is deleted (the names
   TETR.IO starts again in its original state. Your settings are kept; they come back if you install again.
 To bring over your Brave settings: in Brave, add-on > More > "Back up settings" > "Export", then in TETR.IO
   Desktop F9 > More > "Import". (The old way works too: "Save settings for desktop" in Brave saves
-  tetrio-kit-settings.json to Downloads; TETR.IO Desktop uses whichever is newer, that file or what was saved
-  with F9.)
+  tetrio-kit-settings.json to Downloads; TETR.IO Desktop asks once whether to use it. If you say yes, your old
+  settings are kept as settings.backup.json; "Undo last import" brings them back.)
 When TETR.IO Desktop updates: an update normally deletes the add-on. The add-on handles this itself: on every
   start it keeps a copy of itself in %APPDATA%\tetrio-desktop\tetrio-skin\app-backup; when TETR.IO starts
   installing an update the add-on closes TETR.IO, lets the update install silently the same way, then
@@ -200,12 +227,10 @@ Upgrading from v1.8 or older: the settings file (ayarlar.json -> settings.json) 
   (app-yedek -> app-backup) are renamed to English names automatically on first start; nothing is lost.
 
 Notes:
-  - Ad blocking on desktop cuts requests to ad servers with the same list as the browser; it doesn't touch
-    the game's settings. It's off if F9 > Game > "Block ads" is off.
   - FPS: on desktop you can go above a 180 Hz monitor. In TETR.IO > CONFIG turn VSYNC off and set
     "maximum framerate" to 240 (the game's own setting). The add-on's FPS limit is only for lowering it.
   - To see whether it works: turn on F9 > More > "Keep a log", restart TETR.IO and look at
-    resources\app\log.txt (lines like "settings loaded", "add-on loaded", "ad blocking is working").
+    resources\app\log.txt (lines like "settings loaded", "add-on loaded").
   - If the app says "TETR.IO not found (resources\tetrio.asar)", the renaming in B-2 hasn't been done.
   - Tested with TETR.IO Desktop 11 (Electron 44).
 
@@ -217,5 +242,7 @@ Supported formats
 
 Notes
 - The skin only shows on your screen; opponents see their own skins.
-- Visual changes only; the game's mechanics are not touched.
+- Visual and audio changes only; the game's mechanics are not touched.
+- Please don't report bugs to TETR.IO while the add-on is on. Turn it off, reload the game and check whether the
+  problem is still there first.
 - A big TETR.IO update may break the add-on; then use "Back to default" or turn the add-on off.

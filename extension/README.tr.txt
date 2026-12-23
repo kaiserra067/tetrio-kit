@@ -1,4 +1,4 @@
-TETR.IO Kit (eski adı: TETR.IO Skin Yükleyici) — Kurulum (Brave / Chrome / Edge)
+RA Kit for TETR.IO (eski adı: TETR.IO Kit) — Kurulum (Brave / Chrome / Edge)
 (English: README.txt)
 
 1. tetrio-kit-extension zip'ini bir klasöre çıkar (ör. Belgeler\tetrio-kit). Klasörü silme; eklenti oradan çalışır.
@@ -15,34 +15,40 @@ Kullanım
   Mono'nun rengini altındaki renk düğmelerinden ya da "Özel" ile seçebilirsin.
   Hepsi aynı belirgin, çapraz taramalı ghost'u kullanır. Ghost'un rengini "Ghost rengi" satırından
   seçebilirsin (ör. beyaz zeminde siyah ghost).
-  Bunların yanında eklentinin kendi çizdiği 6 skin daha var: "Cam" (parlak, cam gibi), "Neon" (koyu blok,
+  Bunların yanında eklentinin kendi çizdiği 10 skin daha var: "Cam" (parlak, cam gibi), "Neon" (koyu blok,
   parlayan renkli kenar), "Piksel" (8-bit, retro), "Şeker" (yuvarlak köşeli, jöle gibi), "Metal" (fırçalanmış
-  metal) ve "Pastel" (yumuşak tonlar).
+  metal), "Pastel" (yumuşak tonlar), "Arcade Parlak" (eğimli kenar, güçlü parlaklık), "16-bit" ve "Piksel Jöle"
+  (piksel çizim) ve "Renk körü dostu".
   Hazır skin'lerin blokları eklentinin içinde çiziliyor; ortak ghost presets\ klasöründe.
-- Topluluk skin'leri (v1.7.0): Skin sekmesi > "Topluluk skin'leri" altında 12 skin daha var: "Kabartma",
+- Topluluk skin'leri (v1.7.0): Skin sekmesi > "Topluluk skin'leri" altında 19 skin daha var: "Kabartma",
   "Parlak Kare", "Çıkartma", "Sevimli" (gülen yüzlü bloklar), "Sulu Boya", "Mermer", "Taş Duvar",
-  "Retro Konsol", "Çatlak", "Klasik Parlak", "Semboller" ve "Piksel Arcade". İnternette açık lisansla
+  "Retro Konsol", "Çatlak", "Klasik Parlak", "Semboller", "Piksel Arcade", "Piksel Yakut", "Piksel Plaka",
+  "Arcade Mücevher", "Bulmaca Paneli", "Kristal", "Parlak Düğme" ve "Yumuşak Katlama". İnternette açık lisansla
   (CC0 / CC BY) paylaşılmış blok çizimlerinden (Kenney, antony_morar, TinyWorlds, devurandom,
-  Color Optimist, Iwan Gabovitch, Buch — OpenGameArt) TETR.IO düzenine getirildi. Fareyle bir skin'in
+  Color Optimist, Iwan Gabovitch, Buch, Kutejnikov, R3tr0BoiDX, Haley Halcyon, Matriax, PunyGames — OpenGameArt) TETR.IO düzenine getirildi. Fareyle bir skin'in
   üstüne gelince yazarı ve lisansı görünür; ayrıntılar ve bağlantılar presets\skins\CREDITS.txt'de.
 - Çöp (garbage) blokları: Skin sekmesi > "Çöp (garbage) blokları". Rakipten gelen çöp satırlarının
   görünüşünü değiştirir; hangi skin'i kullanırsan kullan (oyunun kendi skin'i dahil) onun üstüne uygulanır.
   * Varsayılan (listede ilk düğme): değiştirme; skin'in kendi çöpü kalır.
+  * Skin'den: seçili skin'in taşı (kendi yüklediğin skin'ler ve hazır skin'ler dahil), alttaki satırdan seçtiğin
+    renkte: siyah, gri, kırmızı, mavi, yeşil, mor, turuncu ya da "Özel". Skin seçili değilse oyunun taşı kullanılır.
   * TETR.IO siyah / gri / kırmızı: oyunun kendi taşı (aynı kenar dokusu); siyah, oyunun normal çöp grisi ya da
-    koyu kırmızı.
-  * Skin'den siyah / gri / kırmızı: aynısı, seçili skin'in taşından (kendi yüklediğin skin'ler ve hazır skin'ler
-    dahil; skin seçili değilse oyunun taşı kullanılır). Bunlar oyun açılırken üretilir.
+    koyu kırmızı. Bunlar ve "Skin'den" oyun açılırken üretilir.
   * Düz siyah, Taramalı, Açık gri (açık renk zemin için), Koyu kırmızı.
   * Kendi resmin: "+ Kendi çöp bloğunu yükle" ile tek bir blok resmi seç (kare değilse ortası alınır).
     Yüklediğin resim saklanır; başka bir seçeneğe geçsen de listede kalır.
+  * Yüksekliğe göre renk: çöp yükseldikçe renk değiştirir. "Gökkuşağı"nı, hazır çiftlerden birini (Lav = siyahtan
+    kırmızıya) ya da kendi alt ve üst rengini seç; "Ters çevir" baş aşağı eder. Kaydırıcı, üst renge kaçıncı satırda
+    ulaşılacağını ayarlar. Doku yine yukarıda seçtiğin bloktan gelir. Bağlantılı skin'lerde de çalışır.
   Sağ üstteki anahtarla aç/kapat. Bağlantılı (connected) skin'lerde çöp blokları değişmez.
 - Ghost tipi ("Ghost rengi"nin altındaki 3 düğme; her skin'de çalışır, skin seçili olmasa da):
   * Bizim ghost (renksiz): çerçeveli, taramalı beyaz ghost.
-  * Bizim ghost (taşın renginde): aynı ghost, düşen taşın renginde, %50 saydam. Sade Pro / Düz Renk /
+  * Bizim ghost (taşın renginde): aynı ghost, düşen taşın renginde, saydam. Sade Pro / Düz Renk /
     Mono ya da kendi skin'inle kullanırsan renkler o skin'in renkleridir.
-  * Skin'in taşı: ghost, kullandığın skin'in taşının kendisi olur; %50 saydam ve taşın renginde
+  * Skin'in taşı: ghost, kullandığın skin'in taşının kendisi olur; saydam ve taşın renginde
     (mavi taşın ghost'u yarı saydam mavi). Skin seçili değilse TETR.IO'nun kendi taşı kullanılır.
-  Renkli olanlar TETR.IO'nun SHADOW VISIBILITY ayarından bağımsız olarak %50 çizilir (o ayar %100'deyse
+  Renkli olanlar TETR.IO'nun SHADOW VISIBILITY ayarını değil, altlarındaki kaydırıcıda seçtiğin
+  görünürlüğü kullanır (varsayılan %50; o ayar %100'deyse
   renkli ghost devreye girmez). Bu seçenekler oyunun "COLORED SHADOW PIECE" ayarını sadece eklenti
   açıkken açık gösterir; TETR.IO'daki kayıtlı ayarın değişmez. Ghost rengi satırından tek renk seçince
   ghost tipi kapanır.
@@ -50,6 +56,9 @@ Kullanım
   Kaydettiğin her skin "Kendi skin'lerin" listesinde kalır: tıklayınca seçilir, sağ üstteki × ile silinir
   (silmek için iki kez tıkla: ilk tık "Sil?" sorar). Kullandığın skin'i silersen varsayılana dönülür.
   "Varsayılana dön" listeyi silmez.
+- Kendi ghost'un: tek başına yüklenen ghost dosyası "Ghost'ların"a eklenir ve her skin'le çalışır. Seçtiğin ghost
+  skin değiştirince de kalır; ghost rengi ya da türü seçince bırakılır. Kendi ghost'uyla kaydedilmiş skin onu kullanır.
+  Kare bir skin dosyası önizlemede yanlış görünüyorsa altındaki "Tür"ü değiştir (basit ya da bağlı).
 - Arka plan: "Arka plan" kartında "Arka plan resmi seç" > bilgisayarından bir resim seç.
   Oyunun kendi arka planlarının (Quick Play katları dahil) yerine bu resim gösterilir.
   Yüklediğin her resim kartın altındaki listede kalır; tıklayınca seçilir, × ile (iki tık) silinir.
@@ -62,6 +71,11 @@ Kullanım
     istediğin renkte. Kendi grid'ini de yükleyebilirsin: her hücrede tekrarlanan tek bir kare resim ya da
     TETR.IO'nun grid düzeninde 1024x1024 bir sayfa. Parlaklık yine oyunun CONFIG'indeki "grid visibility"
     ayarına bağlıdır (varsayılan %10).
+  * Tasarım (sekmenin en üstü): HOLD ve NEXT panelleri, tahtanın çerçevesi, arka planı ve grid tek bir tarzda: "Neon",
+    "Sakura", "Kraliyet" ya da "Piksel". "Kendi tasarımın": renkleri seç ve başlıklar için bir resim yükle; ya da
+    "Şablonu indir" ile 512x512 şablonu al (TETR.IO'nun queue.png düzeni), üstüne çiz ve yükle. Tasarım kış etkinliğinin
+    görünüşünün de yerine geçer, taşların üstündeki kar dahil. Quick Play'de yalnızca çerçeve ve arka plan rengi değişir.
+  * Grid stilleri: Çizgiler, Noktalar, Artılar, Kutular, Dama, Sütunlar, Karbon, Elmaslar, Perçinler ya da kendi resmin.
   * Renkleri ters çevir: tahtanın zemini beyaz, grid çizgileri siyah olur; saydamlıklar aynı kalır.
     Oyunun yazıları (geri sayım, GO!, QUAD, COMBO…) beyazda okunsun diye siyah kenarla çizilir.
   * Zemin rengi: tahtanın zeminini tek renge boyar. Renk düğmeleri kullandığın skin'in renkleridir
@@ -103,7 +117,18 @@ Kullanım
   cihazda ayrıca eklenir. TETR.IO Desktop'ta %APPDATA%\tetrio-desktop\tetrio-skin\music klasöründe durur.
 - Eklentiyi aç/kapat: en üstteki "Eklenti açık" anahtarı. Kapatıp "Oyunu yenile"ye basınca oyun
   eklentisizmiş gibi açılır; ayarların silinmez, tekrar açınca geri gelir.
-- Oyun sekmesi > "Oyun sonu yazılarını atla" (varsayılan açık): VICTORY, DEFEAT, WINNER!, FINISH ve
+- Oyun sekmesi > "TETR.IO'yu çevir" (varsayılan kapalı): anahtarı aç, sağından dili seç (Türkçe, Deutsch,
+  Русский, 中文, 日本語, 한국어); oyunun menüleri, ayarları, düğmeleri ve maç içi yazıları (ATTACK, PIECES,
+  COMBO...) hemen o dile geçer, yenilemek gerekmez.
+  Kapatınca her şey yeniden İngilizce olur. Resmi olmayan bir çeviridir: sohbet, oyuncu ve oda adları, oyunun
+  kendi uyarıları ve hukuki metinler olduğu gibi kalır; çevirisi olmayan yazılar İngilizce görünür. Oyunun
+  dili ile bu panelin dili ayrıdır.
+  Maçta adı tam olarak böyle bir yazı olan oyuncu (ör. "Attack") yalnız sende çevrilmiş görünebilir.
+  Hâlâ İngilizce kalan yazı varsa Ayrıntılar'daki "Çevrilmemiş yazıları kopyala" düğmesi listeyi verir;
+  liste sen göndermedikçe bilgisayarından çıkmaz.
+- Oyun sekmesi > "Maçta F5 yenilemeden önce sorsun" (varsayılan açık): oynarken F5 ve Ctrl+R yalnızca 3 saniye
+  içinde iki kez basılınca çalışır.
+- Oyun sekmesi > "Oyun sonu yazılarını atla" (varsayılan kapalı): VICTORY, DEFEAT, WINNER!, FINISH ve
   GAME OVER yazılarını beklemeden sonuç ekranı açılır (Tetra League, özel oda, Quick Play ve solo modlar).
 - Oyun sekmesi > "Benim tahtam hep ortada" (varsayılan kapalı): Tetra League ve özel odalarda oynarken
   senin tahtan ortada büyük durur, rakiplerin tahtaları küçük olarak sağa ve sola (sırayla) dağılır.
@@ -116,17 +141,16 @@ Kullanım
   (o zaman sınırsız gibi davranır, kare atlanmaz). En düzgün sonuç monitör hızının tam bölenlerinde
   olur (180 Hz için 90 ve 60); diğer değerlerde kareler düzensiz aralıkla gelir. Oyunun hızı değişmez.
   Sekme arka plandayken oyunun kendi 10 FPS'i geçerli kalır. Kontrol için oyunda F8.
-- Oyun sekmesi > "Reklamları engelle" (varsayılan kapalı): tetr.io'nun reklam sunucularına giden bağlantıları
-  keser (Freestar, Google reklamları, Amazon ve teklif sunucuları; toplam 44 alan adı, liste
-  adblock-rules.json'da). Oyun reklam yüklenemeyince reklam kutularını kendisi gizler ve ekran reklamsız
-  düzene geçer. Sadece tetr.io sayfasının açtığı bağlantılar engellenir; başka sitelere dokunulmaz.
-  Oyunun kendi sunucuları, hata raporları, ödeme sayfası ve reCAPTCHA serbest. Değiştirince oyunu yenile.
-  Brave Shields zaten reklam engelliyorsa ikisi birlikte sorunsuz çalışır.
 - Üstteki "Oyunu yenile" düğmesi her sekmede görünür. Oyunu etkileyen bir ayar değişince kehribar
   rengine döner; tıklayınca açık TETR.IO sekmeleri yenilenir ve düğme normale döner.
+- Diğer sekmesi > "Şu an ne çalışıyor" > "Kontrol et": açık oyuna hangi özelliklerin iş yaptığını sorar. Skin, ghost,
+  garbage, arka plan ve tahta ayrı sayılır; TETR.IO güncellemesinin hangisini bozduğunu görürsün.
 - Diğer sekmesi > "Ayarları yedekle": "Dışa aktar" bütün ayarlarını (kayıtlı skin'ler, arka planlar,
   sesler, tahta, oyun) tek bir dosyaya kaydeder (tetrio-kit-backup-TARİH.json). "İçe aktar" ile o dosyayı
-  seç; ne olduğu gösterilir, "Uygula"ya basınca şimdiki ayarların yedektekilerle değişir. Yedek dosyası
+  seç; ne olduğu gösterilir, "Uygula"ya basınca şimdiki ayarların yedektekilerle değişir (müziklerin olduğu gibi kalır;
+  dosyada geçerli bir ayar olmayan şeyler, ör. başka sunucuya giden bağlantılar, alınmaz). Kayıtlı şeylerinden
+  dosyada olmayıp silinecekleri önceden söyler. "Son içe aktarmayı geri al" önceki ayarlarını geri getirir; bir daha
+  basarsan ikisi yeniden yer değiştirir. Yedek dosyası
   Brave'deki eklentiyle TETR.IO Desktop arasında da taşınabilir.
 - Dil: eklenti ilk açıldığında önce dil sorulur (Türkçe, English, Deutsch, Русский, 中文, 日本語, 한국어; tarayıcının dili
   "önerilen" olarak işaretli, Esc = Auto). Brave'e ilk kurulduğunda panel kendiliğinden büyük pencerede açılır;
@@ -142,7 +166,7 @@ Kullanım
 
 TETR.IO Desktop (masaüstü uygulaması) — eklentinin masaüstü hali
 Eklentinin bütün özellikleri (skin, ghost, arka plan, tahta, sesler, oyun sonu atlama, ortada tahta,
-FPS sınırı, reklam engelleme) TETR.IO Desktop'ta da çalışır. TETR.IO PLUS gerekmez.
+FPS sınırı) TETR.IO Desktop'ta da çalışır. TETR.IO PLUS gerekmez.
 
 A) TETR.IO PLUS kuruluysa önce onu kaldır (TETR.IO PLUS uygulamanın app.asar dosyasını değiştiriyor;
    en temiz yol TETR.IO'yu yeniden kurmak):
@@ -178,15 +202,18 @@ Ayarlar (F9): oyundayken F9'a bas; Brave'deki eklenti panelinin aynısı ayrı b
   yerini/boyutunu hatırlar. Küçültünce ya da kapatınca oyun kendiliğinden öne gelir ve fare oyuna döner.
   Tam ekranda imleç donması: bazı ekran kartlarında (AMD dahil) tam ekranda imlecin resmi bir yerde takılı
   kalıyor (imleç görünmeden hareket ediyor, tıklamalar çalışıyor, Alt+Tab düzeltiyor). Eklenti TETR.IO'yu bu
-  durumun oluştuğu tam ekran modu olmadan çalıştırır (Chromium: --disable-direct-composition); FPS değişmez.
-  F9 > Diğer > Masaüstü > "Tam ekranda imleç donmasını önle" ile kapatılabilir (TETR.IO'yu kapatıp açınca geçerli olur).
+  durumun oluştuğu tam ekran modu olmadan çalıştırabilir (Chromium: --disable-direct-composition); bazı
+  bilgisayarlarda gecikmeyi biraz artırabilir. Yeni kurulumda ilk açılışta sorulur.
+  F9 > Diğer > Masaüstü > "Tam ekranda imleç donmasını önle" ile değiştirilebilir (TETR.IO'yu kapatıp açınca geçerli olur).
   Alt+Tab'de TETR.IO kopyaları: tam ekranda Windows 11'in Alt+Tab listesi oyun penceresinin kopyalarıyla
   dolabiliyordu (oyuna her geri dönüşte, maç başı/sonu ve sıra beklerken başlık her değiştiğinde bir tane
-  daha; ancak Gezgin yeniden başlayınca gidiyordu). Eklenti bunu önler: TETR.IO tam ekrandayken pencerenin
+  daha; ancak Gezgin yeniden başlayınca gidiyordu). Eklenti bunu önleyebilir (ilk
+  açılışta sorulur; F9 > Diğer > Masaüstü > "Alt+Tab'da oyun penceresi çoğalmasın"): TETR.IO tam ekrandayken pencerenin
   başlık stilini geri koyar (başlık çubuğu görünmez; pencereli mod değişmez). Electron pencere stilini kendisi
-  değiştiremediği için bunu küçük, gizli bir yardımcı yapar: açılışta
-  %APPDATA%\tetrio-desktop\tetrio-skin\win-fix.ps1 dosyası yazılır ve TETR.IO açıkken PowerShell ile çalışır
-  (pencere açılmaz; sadece TETR.IO'nun kendi penceresinin o tek stil bitini değiştirir). Ayrıca görev
+  değiştiremediği için bunu küçük, gizli bir yardımcı yapar: oyun ilk kez tam ekran olunca
+  %APPDATA%\tetrio-desktop\tetrio-skin\win-fix.ps1 dosyası yazılır ve TETR.IO kapanana kadar gizli PowerShell
+  ile çalışır (yalnızca bu dosya için -ExecutionPolicy Bypass). Sadece TETR.IO'nun kendi penceresinin o tek
+  stil bitini değiştirir. Seçenek kapalıysa hiç çalıştırılmaz. Ayrıca görev
   çubuğuna pencerenin tam ekran olduğunu bildirir; böylece görev çubuğu oyunun arkasında gizli kalır.
 F9 > Diğer > "Masaüstü" (sadece masaüstünde görünür): TETR.IO ve eklenti sürümü, log dosyasını,
   ayar klasörünü ve TETR.IO'nun kurulum klasörünü açan düğmeler, otomatik geri kurma anahtarı.
@@ -194,8 +221,8 @@ F9 > Diğer > "Eklentiyi kaldır": TETR.IO kapanır, eklenti silinir (adlar geri
   orijinal haliyle yeniden açılır. Ayarların silinmez; tekrar kurarsan geri gelir.
 Brave'deki ayarlarını taşımak için: Brave'de eklenti > Diğer > "Ayarları yedekle" > "Dışa aktar", sonra
   TETR.IO Desktop'ta F9 > Diğer > "İçe aktar". (Eski yol da çalışır: Brave'de "Masaüstü için ayarları
-  kaydet" İndirilenler'e tetrio-kit-settings.json kaydeder; TETR.IO Desktop bu dosya ile F9'da
-  kaydedilenlerden hangisi yeniyse onu kullanır.)
+  kaydet" İndirilenler'e tetrio-kit-settings.json kaydeder; TETR.IO Desktop kullanılsın mı diye bir kez
+  sorar. Evet dersen eski ayarların settings.backup.json olarak saklanır; "Son içe aktarmayı geri al" onları geri getirir.)
 TETR.IO Desktop güncellenince: güncelleme normalde eklentiyi siler. Eklenti bunu kendisi hallediyor:
   her açılışta kendi kopyasını %APPDATA%\tetrio-desktop\tetrio-skin\app-backup'e alır; TETR.IO güncellemeyi
   kurmaya başlayınca TETR.IO'yu kapatır, güncellemeyi aynı şekilde sessizce kurdurur, bitince eklentiyi
@@ -211,12 +238,10 @@ Elle kaldırmak için: resources\app klasörünü sil, tetrio.asar -> app.asar v
   app.asar.unpacked olarak geri adlandır.
 
 Notlar:
-  - Reklam engelleme masaüstünde de tarayıcıdaki listeyle reklam sunucularına giden istekleri keser;
-    oyunun ayarlarına dokunmaz. F9 > Oyun > "Reklamları engelle" kapalıysa engellemez.
   - FPS: masaüstünde 180 Hz monitörün üstüne çıkabilirsin. TETR.IO > CONFIG > VSYNC'i kapat ve
     "maximum framerate"i 240 yap (oyunun kendi ayarı). Eklentideki FPS sınırı ayrıca düşürmek içindir.
   - Çalışıp çalışmadığını görmek için: F9 > Diğer > "Log tut"u aç, TETR.IO'yu yeniden başlat ve
-    resources\app\log.txt'ye bak ("settings loaded", "add-on loaded", "ad blocking is working" satırları;
+    resources\app\log.txt'ye bak ("settings loaded", "add-on loaded" satırları;
     log İngilizce).
   - Uygulama "TETR.IO bulunamadı (resources\tetrio.asar)" derse B-2'deki ad değişikliği yapılmamış demektir.
   - TETR.IO Desktop 11 (Electron 44) ile denendi.
@@ -229,5 +254,6 @@ Desteklenen formatlar
 
 Notlar
 - Skin sadece senin ekranında görünür; rakipler kendi skin'lerini görür.
-- Sadece görsel değişiklik yapar, oyunun mekaniğine dokunmaz.
+- Sadece görüntü ve sesi değiştirir, oyunun mekaniğine dokunmaz.
+- Lütfen eklenti açıkken TETR.IO'ya hata bildirme. Önce eklentiyi kapat, oyunu yenile ve sorun sürüyor mu bak.
 - TETR.IO büyük bir güncelleme alırsa eklenti bozulabilir; o zaman "Varsayılana dön" ya da eklentiyi kapat.

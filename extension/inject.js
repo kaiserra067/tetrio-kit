@@ -10,11 +10,19 @@
 
   // Log messages only when "Keep a log" is on (off by default); set when the settings arrive
   let logOn = false;
-  const LOG = (...a) => { if (logOn) console.log('[TETR.IO Kit]', ...a); };
+  const LOG = (...a) => { if (logOn) console.log('[RA Kit]', ...a); };
   // For checking from the console: __tskin.stats
-  const stats = { images: 0, stackRecolored: 0, soundsReplaced: 0, soundsMuted: 0, sfxNames: 0 };
+  // img: replaced images per feature (they come from different files, so one can break while the others still work)
+  const stats = { images: 0, img: { skin: 0, ghost: 0, garbage: 0, bg: 0, board: 0, theme: 0 }, stackRecolored: 0, fade: 0, soundsReplaced: 0, soundsMuted: 0, sfxNames: 0, on: {}, errors: [] };
   try { Object.defineProperty(window, '__tskin', { value: { stats }, configurable: true }); } catch (_) { /* ignore */ }
-  const WARN = (...a) => { if (logOn) console.warn('[TETR.IO Kit]', ...a); };
+  const WARN = (...a) => {
+    // The last few problems are kept for the panel (More > What's working now)
+    if (stats.errors.length < 5) stats.errors.push(a.map((x) => (x && x.message) || String(x)).join(' ').slice(0, 200));
+    if (logOn) console.warn('[RA Kit]', ...a);
+  };
+  document.addEventListener('tskin:stats-get', () => {
+    document.dispatchEvent(new CustomEvent('tskin:stats', { detail: JSON.stringify(stats) }));
+  });
 
   // Seasonal events (e.g. the winter "frosty" event) swap the game's default piece sheet for a festive one
   // with the same layout (unless the player turns on TETR.IO's "grinch" option). We treat it like "tetrio".
@@ -28,6 +36,10 @@
   const RE_BOARD_GENERIC = /\/res\/skins\/board\/generic\/board\.png(?:[?#]|$)/;
   const RE_BOARD_FROSTY = /\/res\/skins\/board\/frosty\d{4}\/board\.png(?:[?#]|$)/;
   const RE_BOARD_ZENITH = /\/res\/skins\/board\/zenith\/(?:frosty\/)?(?!zenithrank)[^/?#]+\.png(?:[?#]|$)/;
+
+  // The HOLD and NEXT panels (generic and winter event), and the snow caps the winter event puts on the stack
+  const RE_QUEUE = /\/res\/skins\/board\/(?:generic|frosty\d{4})\/queue\.png(?:[?#]|$)/;
+  const RE_SNOWCAPS = /\/res\/[^?#]*snowcaps[^/?#]*\.png(?:[?#]|$)/i;
 
   // Where the frame and the bars next to it (bar1 = left garbage bar, bar2 = right bar) sit inside the image
   // — TETR.IO's own NineSlicePlane textures: [x, y, width, height]
@@ -47,11 +59,13 @@
   let bg = null;         // { url: dataURL }
   let board = null;      // { gridAlpha, invert, blackBorder, stack:{enabled,color,edge,keepGarbage} }
   let sfx = null;        // { files:{id:{url,name}}, map:{soundName:{file,vol}} }
-  let garbage = null;    // { preset, tile, tileDark } — garbage cells on the block sheet
+  let theme = null;      // the design: { queue, board, frame: [top, bottom], bg: [top, bottom] }
+  let garbage = null;    // { preset, tone, tile, tileDark }
+  let gbFade = null;     // garbage color by height: ['#rrggbb', …], one per row from the bottom up
   let ready = false;
   const pending = [];
 
-  // ================================================================ resimler
+  // ================================================================ images
 
   const loadOriginal = (url) => new Promise((resolve, reject) => {
     const img = new Image();
@@ -97,7 +111,8 @@
   const GRID_SHEET = 1024;
   const GRID_CELL = 92;
   const GRID_POS = [2, 94, 190, 282, 378, 470, 566, 658, 750];
-  // A whole grid sheet from one cell image (cell2 = every other cell, for checker patterns).
+  // A whole grid sheet from one cell image (cell2 = every other cell, for checker patterns; an image of 184 px is a
+  // pattern over 2×2 cells).
   // Tiles always start on an even cell, so the checker parity stays right on the board.
   const gridSheetFrom = async (cell, cell2) => {
     const a = await loadOriginal(cell);
@@ -106,7 +121,8 @@
     c.width = c.height = GRID_SHEET;
     const ctx = c.getContext('2d');
     GRID_POS.forEach((y, j) => GRID_POS.forEach((x, i) => {
-      ctx.drawImage((i + j) % 2 ? b : a, x, y, GRID_CELL, GRID_CELL);
+      if (a.naturalWidth === GRID_CELL * 2) ctx.drawImage(a, i % 2 * GRID_CELL, j % 2 * GRID_CELL, GRID_CELL, GRID_CELL, x, y, GRID_CELL, GRID_CELL);
+      else ctx.drawImage((i + j) % 2 ? b : a, x, y, GRID_CELL, GRID_CELL);
     }));
     return c;
   };
@@ -134,13 +150,60 @@
       return canvasUrl(c);
     });
 
+  // ---- Design (theme): our own HOLD / NEXT panels and board frame, copied to the places the game takes them from.
+  // A panel is 474 px wide; its title (77 px) and the cut corner at the bottom (50 px) keep their size, the lines between
+  // them are plain and can have any height.
+  const themeQueue = (url) => cached('queue|' + url, async () => {
+    const [img, own] = await Promise.all([loadOriginal(url), loadOriginal(theme.queue)]);
+    const [c, ctx] = toCanvas(img);
+    const winter = c.width === 2024 && c.height === 1024; // larger panels, and lights that go on and off (left out)
+    if (!winter && (c.width !== 512 || c.height !== 512)) { WARN('design: the HOLD / NEXT image has a new size'); return null; }
+    if (winter) ctx.drawImage(img, 80, 925, 340, 95, 80, 925, 340, 95); // the "REPLAY" sign stays
+    else ctx.drawImage(img, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    for (const [from, x, y, h] of winter ? [[2, 106, 97, 272], [148, 106, 493, 352]] : [[2, 2, 2, 142], [148, 2, 148, 142]]) {
+      ctx.clearRect(x, y, 474, h);
+      ctx.drawImage(own, 2, from, 474, 85, x, y, 474, 85);
+      ctx.drawImage(own, 2, from + 86, 474, 4, x, y + 85, 474, h - 135);
+      ctx.drawImage(own, 2, from + 92, 474, 50, x, y + h - 50, 474, 50);
+    }
+    return canvasUrl(c);
+  });
+  // An empty picture in place of the snow caps. The end of the address keeps them recognizable (isSnowcap below).
+  const noSnow = (url) => cached('empty|' + url, async () => (await canvasUrl(toCanvas(await loadOriginal(url))[0])) + '#snowcaps');
+  // Background, frame and side bars: the same places on the normal and the winter board; the last two only on the winter one
+  const THEME_RECTS = [[0, 0, 20, 20], [111, 0, 27, 20], [142, 0, 27, 20], [173, 0, 27, 20]];
+  const THEME_RECTS_FROSTY = [...THEME_RECTS, [256, 0, 256, 256], [256, 256, 256, 256]];
+  const themeBoard = async (ctx, c, rects) => {
+    if (c.width !== 512 || c.height !== 512) { WARN('design: the board image has a new size'); return; }
+    const own = await loadOriginal(theme.board);
+    for (const [x, y, w, h] of rects) {
+      ctx.clearRect(x, y, w, h);
+      ctx.drawImage(own, x, y, w, h, x, y, w, h);
+    }
+  };
+  // Quick Play's board is one large drawing: its white frame and black background get the design's colors
+  const themeZenith = (ctx, c) => {
+    if (c.width < 4083 || c.height < 2179) return; // another picture from the same folder
+    const rgb = (hex) => [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16));
+    const paint = (r, [a, b], fn) => {
+      const w = Math.max(1, Math.min(r[2], c.width - r[0])), h = Math.max(1, Math.min(r[3], c.height - r[1]));
+      const from = rgb(a), to = rgb(b);
+      mapRect(ctx, c, r, (p, k) => { const t = Math.floor(k / 4 / w) / h; for (let n = 0; n < 3; n++) p[k + n] = fn(p[k + n], from[n] + (to[n] - from[n]) * t); });
+    };
+    for (const r of BORDER_RECTS_ZENITH) paint(r, theme.frame, (v, own) => v * own / 255);
+    for (const r of BG_RECTS_ZENITH) paint(r, theme.bg, (v, own) => own);
+  };
+
   // Board image: paints the frame areas black and/or changes the background (transparency kept):
   // bgColor '#rrggbb' = one color, otherwise invertRects = inverted
-  const boardProcessed = (url, blackRects, invertRects, bgRects, bgColor) =>
+  // design: themes the picture first
+  const boardProcessed = (url, blackRects, invertRects, bgRects, bgColor, design) =>
     cached('board|' + (blackRects ? 1 : 0) + (invertRects ? 1 : 0) + '|' + (bgColor || '') + '|' + url, async () => {
       const img = await loadOriginal(url);
       const [c, ctx] = toCanvas(img);
       ctx.drawImage(img, 0, 0);
+      if (theme && design) await design(ctx, c);
       for (const r of blackRects || []) mapRect(ctx, c, r, toBlack);
       if (bgColor) {
         const n = parseInt(bgColor.slice(1), 16);
@@ -152,61 +215,79 @@
       return canvasUrl(c);
     });
 
-  // Replaces the garbage (3rd column, 2nd row) and dark garbage (5th column, 2nd row) cells on the block sheet.
-  // baseUrl: the sheet in use (custom skin or the game's own), origUrl: the game's own sheet.
-  // Turns a piece cell (default: T, 2nd column 2nd row) black or into the game's garbage gray while keeping its
-  // texture. Brightness is spread from the cell's own range (3%-97%) to the target range; works with any skin.
+  // >>> garbage colors — the same code is in inject.js and skinlib.js (the game page can't load skinlib.js)
   const GB_TONES = {
     black: { light: [12, 66], dark: [6, 40] },   // TETR.IO black
     gray: { light: [38, 125], dark: [16, 84] },  // the game's normal garbage gray (measured: 34-125 / 7-89)
     red: { light: [34, 205], dark: [18, 125], rgb: [1, 0.2, 0.22] } // deep red, darker than the Z piece
   };
+  // Colors for the darkest, middle and brightest part of a block. tone: 'black' | 'gray' | 'red', or '#rrggbb' = the
+  // color of the middle. Very dark colors keep a little light, so the block can still be seen on a black board.
+  const rampOf = (tone, dark) => {
+    if (GB_TONES[tone]) {
+      const [a, b] = GB_TONES[tone][dark ? 'dark' : 'light'], rgb = GB_TONES[tone].rgb || [1, 1, 1];
+      return [a, (a + b) / 2, b].map((v) => rgb.map((k) => v * k));
+    }
+    const n = parseInt(String(tone).slice(1), 16) || 0;
+    const c = [n >> 16 & 255, n >> 8 & 255, n & 255], m = Math.max(...c), d = dark ? 0.58 : 1;
+    const times = (k, min) => c.map((v) => d * (v * k + Math.max(0, min - m * k)));
+    const over = m * 1.3 / 255 - 1; // can't get brighter: goes toward white instead
+    const top = over > 0 ? c.map((v) => d * (v * 255 / m * (1 - over) + 255 * over)) : times(1.3, 66);
+    return [times(0.42, 12), times(1, 30), top];
+  };
+  // Brightness of the pixels: L per pixel, and map[L] = 0 (darkest) … 1 (brightest). The tones spread the block's own
+  // range (3%-97%) evenly; with byMiddle the most usual brightness becomes 0.5, so most of the block gets the color itself.
+  const levelsOf = (p, byMiddle) => {
+    const L = new Uint8Array(p.length / 4), hist = new Uint32Array(256), map = new Float32Array(256);
+    let solid = 0;
+    for (let i = 0; i < L.length; i++) {
+      L[i] = Math.round(p[i * 4] * 0.299 + p[i * 4 + 1] * 0.587 + p[i * 4 + 2] * 0.114);
+      if (p[i * 4 + 3] > 127) { hist[L[i]]++; solid++; }
+    }
+    const at = (share) => { let v = 0, sum = hist[0]; while (v < 255 && sum < solid * share) sum += hist[++v]; return v; };
+    const mid = at(0.5), flat = at(0.97) - at(0.03) < 8, lo = flat ? mid - 4 : at(0.03), hi = flat ? mid + 4 : at(0.97);
+    for (let v = 0; v < 256; v++) {
+      map[v] = !byMiddle ? Math.max(-0.15, Math.min(1.15, (v - lo) / (hi - lo)))
+        : v < mid ? Math.max(0, 0.5 - 0.5 * (mid - v) / Math.max(40, mid - lo)) : Math.min(1, 0.5 + 0.5 * (v - mid) / Math.max(40, hi - mid));
+    }
+    return { L, map };
+  };
+  const colorsOf = (map, [lo, mid, hi]) => { // the color for every brightness: 256 × r, g, b
+    const lut = new Uint8ClampedArray(768);
+    for (let v = 0; v < 256; v++) {
+      const f = map[v] * 2, a = f < 1 ? lo : mid, b = f < 1 ? mid : hi;
+      for (let k = 0; k < 3; k++) lut[v * 3 + k] = a[k] + (b[k] - a[k]) * (f < 1 ? f : f - 1);
+    }
+    return lut;
+  };
+  const paintLevels = (p, { L, map }, ramp) => {
+    const lut = colorsOf(map, ramp);
+    for (let i = 0; i < L.length; i++) for (let k = 0; k < 3; k++) p[i * 4 + k] = lut[L[i] * 3 + k];
+  };
+  // Turns a piece cell (default: T, 2nd column 2nd row) into a tone or color while keeping its texture; works with any skin
   const toneCell = (img, tone, dark, cx = 1, cy = 1) => {
-    const W = img.width || img.naturalWidth;
-    const s = W / 256 * 48;
+    const s = (img.width || img.naturalWidth) / 256 * 48;
     const t = document.createElement('canvas');
     t.width = t.height = Math.round(s);
     const tx = t.getContext('2d', { willReadFrequently: true });
     tx.drawImage(img, cx * s, cy * s, s, s, 0, 0, t.width, t.height);
     const d = tx.getImageData(0, 0, t.width, t.height);
-    const p = d.data;
-    const hist = new Uint32Array(256);
-    let n = 0;
-    for (let i = 0; i < p.length; i += 4) {
-      if (p[i + 3] < 128) continue;
-      hist[Math.round(p[i] * 0.299 + p[i + 1] * 0.587 + p[i + 2] * 0.114)]++;
-      n++;
-    }
-    let lo = 0, hi = 255;
-    if (n) {
-      let acc = 0;
-      for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= n * 0.03) { lo = v; break; } }
-      acc = 0;
-      for (let v = 255; v >= 0; v--) { acc += hist[v]; if (acc >= n * 0.03) { hi = v; break; } }
-    }
-    if (hi - lo < 8) hi = lo + 8;
-    const [a, b] = GB_TONES[tone][dark ? 'dark' : 'light'];
-    const [kr, kg, kb] = GB_TONES[tone].rgb || [1, 1, 1];
-    for (let i = 0; i < p.length; i += 4) {
-      const L = p[i] * 0.299 + p[i + 1] * 0.587 + p[i + 2] * 0.114;
-      const f = Math.max(-0.15, Math.min(1.15, (L - lo) / (hi - lo)));
-      const v = Math.max(0, Math.min(255, Math.round(a + f * (b - a))));
-      p[i] = Math.round(v * kr); p[i + 1] = Math.round(v * kg); p[i + 2] = Math.round(v * kb);
-    }
+    paintLevels(d.data, levelsOf(d.data, !GB_TONES[tone]), rampOf(tone, dark));
     tx.putImageData(d, 0, 0);
     return t;
   };
+  // <<< garbage colors
+
+  // Replaces the garbage (4th column, 2nd row) and dark garbage (5th column, 2nd row) cells on the block sheet.
+  // baseUrl: the sheet in use (custom skin or the game's own), origUrl: the game's own sheet.
   // Garbage options made from a source: [source, tone]. 'orig' = the game's own piece, 'base' = the skin in use
-  const GB_DERIVED = {
-    'tetrio-black': ['orig', 'black'], 'tetrio-gray': ['orig', 'gray'], 'tetrio-red': ['orig', 'red'],
-    'skin-black': ['base', 'black'], 'skin-gray': ['base', 'gray'], 'skin-red': ['base', 'red']
-  };
-  const garbageSheet = (baseUrl, origUrl) => cached('gb|' + garbage.preset + '|' + origUrl + '|' + baseUrl, async () => {
+  const GB_DERIVED = { 'tetrio-black': ['orig', 'black'], 'tetrio-gray': ['orig', 'gray'], 'tetrio-red': ['orig', 'red'] };
+  const garbageSheet = (baseUrl, origUrl) => cached('gb|' + garbage.preset + '|' + (garbage.tone || '') + '|' + origUrl + '|' + baseUrl, async () => {
     const base = await loadOriginal(baseUrl);
     const [c, ctx] = toCanvas(base);
     ctx.drawImage(base, 0, 0);
     let light, dark;
-    const der = GB_DERIVED[garbage.preset];
+    const der = garbage.preset === 'skin' ? ['base', garbage.tone] : GB_DERIVED[garbage.preset];
     if (der) {
       const src = der[0] === 'base' || baseUrl === origUrl ? base : await loadOriginal(origUrl);
       light = toneCell(src, der[1], false);
@@ -230,11 +311,13 @@
   });
 
   const isOurs = (url) => RE.test(url) || RE_BG.test(url) || RE_GRID.test(url) ||
-    RE_BOARD_GENERIC.test(url) || RE_BOARD_FROSTY.test(url) || RE_BOARD_ZENITH.test(url);
+    RE_BOARD_GENERIC.test(url) || RE_BOARD_FROSTY.test(url) || RE_BOARD_ZENITH.test(url) || RE_QUEUE.test(url) || RE_SNOWCAPS.test(url);
 
   // returns a string (now), Promise<string> (shortly) or null (leave it alone)
   const replacementFor = (url) => {
     if (RE_BG.test(url)) return bg && bg.url ? bg.url : null;
+    if (RE_QUEUE.test(url)) return theme ? themeQueue(url) : null;
+    if (RE_SNOWCAPS.test(url)) return theme ? noSnow(url) : null;
     const inv = !!(board && board.invert);
     if (RE_GRID.test(url)) {
       const k = board && typeof board.gridAlpha === 'number' ? board.gridAlpha : 1;
@@ -244,16 +327,16 @@
     const black = !!(board && board.blackBorder);
     const bgColor = board && board.bgColor;
     if (RE_BOARD_GENERIC.test(url)) {
-      return black || inv || bgColor
-        ? boardProcessed(url, black && BORDER_RECTS_GENERIC, inv && BG_RECTS_GENERIC, BG_RECTS_GENERIC, bgColor) : null;
+      return theme || black || inv || bgColor
+        ? boardProcessed(url, black && BORDER_RECTS_GENERIC, inv && BG_RECTS_GENERIC, BG_RECTS_GENERIC, bgColor, (x, c) => themeBoard(x, c, THEME_RECTS)) : null;
     }
     if (RE_BOARD_FROSTY.test(url)) {
-      return black || inv || bgColor
-        ? boardProcessed(url, black && BORDER_RECTS_FROSTY, inv && BG_RECTS_FROSTY, BG_RECTS_FROSTY, bgColor) : null;
+      return theme || black || inv || bgColor
+        ? boardProcessed(url, black && BORDER_RECTS_FROSTY, inv && BG_RECTS_FROSTY, BG_RECTS_FROSTY, bgColor, (x, c) => themeBoard(x, c, THEME_RECTS_FROSTY)) : null;
     }
     if (RE_BOARD_ZENITH.test(url)) {
-      return black || inv || bgColor
-        ? boardProcessed(url, black && BORDER_RECTS_ZENITH, inv && BG_RECTS_ZENITH, BG_RECTS_ZENITH, bgColor) : null;
+      return theme || black || inv || bgColor
+        ? boardProcessed(url, black && BORDER_RECTS_ZENITH, inv && BG_RECTS_ZENITH, BG_RECTS_ZENITH, bgColor, themeZenith) : null;
     }
     const m = RE.exec(url);
     if (!m) return null;
@@ -264,12 +347,30 @@
     return own;
   };
 
+  // Which features a replaced image belongs to (a block sheet can carry a skin, garbage blocks or both)
+  const featuresOf = (url) => {
+    if (RE_BG.test(url)) return ['bg'];
+    if (RE_QUEUE.test(url) || RE_SNOWCAPS.test(url)) return ['theme'];
+    const m = RE.exec(url);
+    if (!m) return theme && !RE_GRID.test(url) ? ['board', 'theme'] : ['board'];
+    if (m[1] === 'ghost') return ['ghost'];
+    const type = sheetType(m[2]);
+    const out = [];
+    if (skin && skin.minos && skin.minos.type === type) out.push('skin');
+    if (garbage && type === 'tetrio') out.push('garbage');
+    return out;
+  };
+  const countImage = (url) => {
+    stats.images++;
+    for (const k of featuresOf(url)) stats.img[k]++;
+  };
+
   const assign = (img, url) => {
     let rep = null;
-    try { rep = replacementFor(url); } catch (e) { rep = null; }
-    if (rep) stats.images++;
+    try { rep = replacementFor(url); } catch (e) { WARN('could not replace an image:', e); rep = null; }
+    if (rep && typeof rep.then !== 'function') countImage(url);
     if (rep && typeof rep.then === 'function') {
-      rep.then((r) => desc.set.call(img, r || url), (e) => {
+      rep.then((r) => { if (r) countImage(url); desc.set.call(img, r || url); }, (e) => {
         WARN(e);
         desc.set.call(img, url);
       });
@@ -429,11 +530,134 @@
     return v;
   };
 
+  // ---- Garbage color by height (gbFade)
+  // Every frame, just before a board's "stack" layer is drawn, we read how high each garbage block sits and give it the
+  // texture for that row. So the color follows the block when garbage pushes it up or cleared lines let it down.
+  const isGb = (mino) => mino === 'gb' || mino === 'gbd';
+  const fades = (mino) => isGb(mino) || !!(mino && board && board.stack && board.stack.asGarbage);
+
+  // A block (its pixels, w × h) in every color on one new sheet, with 1 px more on every side so no line shows when it is scaled
+  const fadeSheet = (p, w, h, dark) => {
+    const { L, map } = levelsOf(p, true);
+    const cols = Math.ceil(Math.sqrt(gbFade.length)), step = Math.max(w, h) + 2;
+    const sheet = document.createElement('canvas');
+    const size = sheet.width = sheet.height = 2 ** Math.ceil(Math.log2(cols * step));
+    const ctx = sheet.getContext('2d'), out = ctx.createImageData(size, size), q = out.data;
+    const at = gbFade.map((color, i) => {
+      const lut = colorsOf(map, rampOf(color, dark)), x0 = i % cols * step, y0 = Math.floor(i / cols) * step;
+      for (let y = 0; y < h + 2; y++) for (let x = 0; x < w + 2; x++) {
+        const from = Math.min(h - 1, Math.max(0, y - 1)) * w + Math.min(w - 1, Math.max(0, x - 1));
+        const to = ((y0 + y) * size + x0 + x) * 4, c = L[from] * 3;
+        q[to] = lut[c]; q[to + 1] = lut[c + 1]; q[to + 2] = lut[c + 2]; q[to + 3] = p[from * 4 + 3];
+      }
+      return [x0 + 1, y0 + 1];
+    });
+    ctx.putImageData(out, 0, 0);
+    return { sheet, at };
+  };
+
+  // Its textures, from the bottom row up
+  const buildFade = (tex, dark) => {
+    const bt = tex.baseTexture, f = tex.frame, res = bt.resolution || 1;
+    const w = Math.round(f.width * res), h = Math.round(f.height * res);
+    const tile = document.createElement('canvas');
+    tile.width = w;
+    tile.height = h;
+    const tx = tile.getContext('2d', { willReadFrequently: true });
+    let d;
+    try {
+      tx.drawImage(bt.resource.source, f.x * res, f.y * res, w, h, 0, 0, w, h);
+      d = tx.getImageData(0, 0, w, h);
+    } catch (e) { // the picture can't be read: a plain block with a thin edge
+      WARN('garbage colors: plain blocks,', e);
+      const e1 = Math.max(1, Math.round(w / 23));
+      tx.fillStyle = '#aaa';
+      tx.fillRect(0, 0, w, h);
+      tx.fillStyle = '#777';
+      tx.fillRect(e1, e1, w - 2 * e1, h - 2 * e1);
+      d = tx.getImageData(0, 0, w, h);
+    }
+    const { sheet, at } = fadeSheet(d.data, w, h, dark);
+    const base = new bt.constructor(sheet, { resolution: res, scaleMode: bt.scaleMode, mipmap: bt.mipmap });
+    return at.map(([x, y]) => {
+      const t = new tex.constructor(base, new f.constructor(x / res, y / res, f.width, f.height), tex.orig, tex.trim);
+      fadeSource.set(t, tex);
+      return t;
+    });
+  };
+  const fadeSource = new WeakMap(); // one of our textures -> the game's texture it was made from
+  const fadeSheets = new WeakMap(); // BaseTexture -> Map: frame -> textures
+  const fadeTextures = (tex, dark) => {
+    const bt = tex.baseTexture, f = tex.frame;
+    if (!bt || bt.valid === false || !f || !(f.width > 1) || tex.rotate) return null;
+    if (!fadeSheets.has(bt)) fadeSheets.set(bt, new Map());
+    const made = fadeSheets.get(bt), key = [f.x, f.y, f.width, f.height, dark].join();
+    if (!made.has(key)) made.set(key, buildFade(tex, dark));
+    return made.get(key);
+  };
+
+  // Distance between two rows: the usual gap between the heights in use, about one block
+  const rowStep = (ys, block) => {
+    const sorted = [...ys].sort((a, b) => a - b);
+    const gaps = sorted.slice(1).map((y, i) => y - sorted[i]).filter((g) => g > block * 0.7 && g < block * 1.4).sort((a, b) => a - b);
+    return gaps.length ? gaps[gaps.length >> 1] : block;
+  };
+
+  const fadeState = new WeakMap(); // sprite -> { from: the game's texture, set: ours, row }
+  const paintFade = (layer) => {
+    const blocks = [], ys = new Set();
+    let bottom = -Infinity; // the lowest block is in the bottom row: garbage always comes in there
+    for (const s of layer.children) {
+      if (!s.__mino || !s.texture || isSnowcap(s)) continue;
+      ys.add(Math.round(s.y * 100) / 100);
+      if (s.y > bottom) bottom = s.y;
+      if (fades(s.__mino)) blocks.push(s);
+    }
+    if (!blocks.length) return;
+    const step = rowStep(ys, blocks[0].height);
+    if (!(step > 0)) return;
+    for (const s of blocks) {
+      const row = Math.min(gbFade.length - 1, Math.max(0, Math.round((bottom - s.y) / step)));
+      let st = fadeState.get(s);
+      if (!st) fadeState.set(s, st = { from: null, set: null, row: -1 });
+      if (s.texture !== st.set) { st.from = fadeSource.get(s.texture) || s.texture; st.row = -1; } // new, or changed by the game
+      if (st.row === row) continue;
+      const all = fadeTextures(st.from, s.__mino === 'gbd');
+      if (!all) continue;
+      st.row = row;
+      st.set = s.texture = all[row];
+      stats.fade++;
+    }
+  };
+
+  // The layer is known once the game has added the block to it, right after tagging it
+  const fadeLayers = new WeakSet();
+  const watchLayer = (sprite, tries) => {
+    const layer = sprite.parent;
+    if (!layer) {
+      if (tries) requestAnimationFrame(() => watchLayer(sprite, tries - 1));
+      return;
+    }
+    const update = layer.updateTransform;
+    if (fadeLayers.has(layer) || typeof update !== 'function') return;
+    fadeLayers.add(layer);
+    layer.updateTransform = function () {
+      try {
+        paintFade(this);
+      } catch (e) {
+        this.updateTransform = update; // leave this board alone
+        WARN('garbage color by height:', e);
+      }
+      return update.call(this);
+    };
+  };
+
   const recolor = (sprite, mino) => {
-    if (!sprite || !mino || !board || !board.stack) return;
-    if (isSnowcap(sprite)) return;
+    if (!sprite || !mino || isSnowcap(sprite)) return;
+    if (gbFade && fades(mino)) queueMicrotask(() => watchLayer(sprite, 5));
+    if (!board || !board.stack) return;
     const st = board.stack;
-    const isGarbage = mino === 'gb' || mino === 'gbd';
+    const isGarbage = isGb(mino);
     if (mino === 'gb') rememberGarbage(sprite);
     if (st.asGarbage) {
       if (isGarbage) return;
@@ -445,7 +669,7 @@
       return;
     }
     if (!st.enabled) return;
-    if (st.keepGarbage && isGarbage) return;
+    if (isGarbage && (st.keepGarbage || gbFade)) return;
     const t = stackTextureFor(sprite);
     if (t) {
       sprite.texture = t;
@@ -454,7 +678,7 @@
     }
   };
 
-  // This hook is only installed while "single-color pieces" or "look like garbage" is on; when off the game is not touched at all.
+  // This hook is only installed while "single-color pieces", "look like garbage" or the garbage color by height is on; when off the game is not touched at all.
   const installStackHook = () => {
   try {
     // TETR.IO only writes a tag like "block.__mino = 'z'" on blocks that land on the board.
@@ -516,42 +740,319 @@
     return false;
   };
 
-  // This hook is only installed while "invert colors" is on.
+  // Only installed while "invert colors" or the game translation is on.
+  let invertText = false;
   const installTextHook = () => {
-  try {
-    // The game's text class assigns "this._options = {...}" when built; we fix the options in that assignment.
-    Object.defineProperty(Object.prototype, '_options', {
-      configurable: true,
-      enumerable: false,
-      get() { return undefined; },
-      set(v) {
-        try {
-          Object.defineProperty(this, '_options', { value: v, writable: true, configurable: true, enumerable: true });
-        } catch (_) {
-          return;
+    try {
+      // The game's text class assigns "this._options = {...}" when built; we fix the options in that assignment.
+      Object.defineProperty(Object.prototype, '_options', {
+        configurable: true,
+        enumerable: false,
+        get() { return undefined; },
+        set(v) {
+          try {
+            Object.defineProperty(this, '_options', { value: v, writable: true, configurable: true, enumerable: true });
+          } catch (_) {
+            return;
+          }
+          if (!isTextOptions(v)) return;
+          try {
+            if (hud && !hudPatched) hudPatched = patchHudProto(this);
+            if (!invertText) {
+              if (hudPatched) delete Object.prototype._options; // the class is known now
+              return;
+            }
+            if (!textProtoPatched) textProtoPatched = patchTextProto(this);
+            if ((v.blendMode === BLEND_ADD || v.blendMode === BLEND_SCREEN) && isBright(v.tint)) v.blendMode = BLEND_NORMAL;
+            if (!(v.outlineAlpha > 0) && isBright(v.tint)) { v.outlineAlpha = 1; v.outlineTint = 0; }
+          } catch (e) {
+            WARN('could not fix text:', e);
+          }
         }
-        if (!isTextOptions(v)) return;
-        try {
-          if (!textProtoPatched) textProtoPatched = patchTextProto(this);
-          if ((v.blendMode === BLEND_ADD || v.blendMode === BLEND_SCREEN) && isBright(v.tint)) v.blendMode = BLEND_NORMAL;
-          if (!(v.outlineAlpha > 0) && isBright(v.tint)) { v.outlineAlpha = 1; v.outlineTint = 0; }
-        } catch (e) {
-          WARN('could not fix text:', e);
-        }
-      }
-    });
-  } catch (e) {
-    WARN('could not install text hook:', e);
-  }
+      });
+    } catch (e) {
+      WARN('could not install text hook:', e);
+    }
   };
 
-  // ================================================================ sesler
+  // ================================================================ text inside a match in another language
+  // Labels such as ATTACK or PIECES are drawn by the game's text class from a picture of letters (a distance field font).
+  // When it lays out a text we hand it the translation for that moment only; the game's own value stays English.
+  // The words come from gamelang.js. Letters the game's picture doesn't have go onto a second picture of ours, under
+  // private code points, so none of the game's own letters or icons change.
+  let hud = null; // Map: English -> translation
+  let hudLang = '';
+  let hudPatched = false;
+  const hudMissed = new Set();
+  const hudShown = new Set(); // WeakRefs of texts with words in them, to redraw them when the language changes
+  const hudFonts = new WeakMap(); // font -> our second picture
+
+  // A player can be called COMBO or WINNER, and names in a match are drawn by the same class. A single word that is
+  // also the name of a player shown on the page stays as it is (the page is asked at most once a second).
+  const NAMES_AT = '.usernamelike,[data-username],[class*="_username"],[id*="username"]:not([id^="config"]),.leagueplayer_name,' +
+    '#pair_name_p1,#pair_name_p2,#scoreslide_leader_name,.multilog_player';
+  let names = new Set(), namesAt = -1e9;
+  const isPlayerName = (k) => {
+    if (!/^[A-Z0-9_-]{3,16}$/.test(k)) return false;
+    const now = performance.now();
+    if (now - namesAt > 1000) {
+      namesAt = now;
+      names = new Set();
+      for (const el of document.querySelectorAll(NAMES_AT)) {
+        for (const s of [el.textContent, el.getAttribute('data-username')]) if (s && s.length < 60) names.add(s.trim().toUpperCase());
+      }
+    }
+    return names.has(k);
+  };
+
+  const hudTr = (text) => {
+    if (!hud || typeof text !== 'string' || text.length > 80 || !/[A-Z]{2}/i.test(text)) return null;
+    const k = text.replace(/\s+/g, ' ').trim().toUpperCase();
+    let t = hud.get(k);
+    if (t != null && isPlayerName(k)) return null;
+    if (t == null) {
+      const nums = k.match(/\d[\d.,]*\d|\d/g);
+      const p = nums && hud.get(k.replace(/\d[\d.,]*\d|\d/g, '#'));
+      if (p) t = p.replace(/#/g, () => nums.shift());
+    }
+    if (t == null) { if (hudMissed.size < 300 && /[A-Z]{3}/.test(k) && !isPlayerName(k)) hudMissed.add(k.replace(/\d[\d.,]*/g, '#')); return null; }
+    return /^\s*/.exec(text)[0] + t + /\s*$/.exec(text)[0];
+  };
+
+  // Distance (px) to the nearest pixel where on[i] is 1 (Felzenszwalb & Huttenlocher)
+  const distances = (on, w, h) => {
+    const INF = 1e9, g = new Float64Array(w * h);
+    for (let i = 0; i < g.length; i++) g[i] = on[i] ? 0 : INF;
+    const n = Math.max(w, h), f = new Float64Array(n), d = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1);
+    const line = (start, step, len) => {
+      for (let i = 0; i < len; i++) f[i] = g[start + i * step];
+      let k = 0; v[0] = 0; z[0] = -INF; z[1] = INF;
+      for (let q = 1; q < len; q++) {
+        let s;
+        do { const r = v[k]; s = (f[q] - f[r] + q * q - r * r) / (2 * (q - r)); } while (s <= z[k] && --k > -1);
+        v[++k] = q; z[k] = s; z[k + 1] = INF;
+      }
+      for (let q = 0, j = 0; q < len; q++) { while (z[j + 1] < q) j++; d[q] = (q - v[j]) * (q - v[j]) + f[v[j]]; }
+      for (let i = 0; i < len; i++) g[start + i * step] = d[i];
+    };
+    for (let x = 0; x < w; x++) line(x, w, h);
+    for (let y = 0; y < h; y++) line(y * w, 1, w);
+    return g.map(Math.sqrt);
+  };
+
+  const CELL_W = 64, CELL_H = 72, UP = 3; // cell size at the game's font size; drawn 3x larger first
+  const CAP = 40, TOP = 18;                             // capital height in the game's font; room above it for accents
+  const SYSTEM = '"Bahnschrift","DIN Alternate","Segoe UI",Arial,sans-serif';
+  const ASIAN = {
+    zh: '"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif',
+    ja: '"Yu Gothic UI","Hiragino Sans","Meiryo","Noto Sans CJK JP",sans-serif',
+    ko: '"Malgun Gothic","Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif'
+  };
+  const letterKey = (ch) => (ch.charCodeAt(0) > 0x2000 ? hudLang + ch : ch); // the same sign can look different per language
+
+  const hudSheet = (font) => {
+    let s = hudFonts.get(font);
+    if (s !== undefined) return s;
+    s = null;
+    try {
+      const { chars, pages } = font.fontData;
+      const tex = [...font.fontTextures.values()][0];
+      if (font.type === 'sdf' && chars.get('A') && chars.get('Z') && font.fontTextures.has('p0.sdf.master') && !pages.has(1)) {
+        const work = document.createElement('canvas');
+        work.width = CELL_W * UP; work.height = CELL_H * UP;
+        // The game computes positions from its own picture's size, so ours must be as large; more are added when full
+        const { scaleW, scaleH } = font.fontData.common;
+        const cols = Math.floor(scaleW / CELL_W), rows = Math.floor(scaleH / CELL_H);
+        const addSheet = (no) => {
+          const canvas = document.createElement('canvas');
+          canvas.width = scaleW; canvas.height = scaleH;
+          const b = tex.baseTexture;
+          const base = new b.constructor(canvas, { mipmap: b.mipmap, scaleMode: b.scaleMode, wrapMode: b.wrapMode, alphaMode: b.alphaMode });
+          pages.set(no, { id: no, file: 'tskin' + no });
+          font.fontTextures.set(`p${no}.sdf.master`, new tex.constructor(base));
+          return { base, ctx: canvas.getContext('2d') };
+        };
+        s = { chars, cols, rows, addSheet, sheets: [], work: work.getContext('2d', { willReadFrequently: true }), codes: new Map(), spread: font.sdfSpread || 3.5 };
+      }
+    } catch (e) { WARN('game font not recognized:', e); }
+    hudFonts.set(font, s);
+    return s;
+  };
+
+  // Draws one letter; returns [left edge, advance] in font pixels
+  const drawLetter = (c, ch, s) => {
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, CELL_W * UP, CELL_H * UP);
+    c.setTransform(UP, 0, 0, UP, 0, 0);
+    c.fillStyle = c.strokeStyle = '#fff';
+    const baseline = TOP + CAP, X = 8;
+    const [letter, mark] = ch.normalize('NFD');
+    const own = mark && /[A-Z]/.test(letter) && s.chars.get(letter);
+    if (own && document.fonts.check('40px HUN')) { // the game's letter with our accent on it
+      c.font = '100px HUN';
+      const size = 100 * CAP / c.measureText('H').actualBoundingBoxAscent;
+      c.font = size + 'px HUN';
+      const m = c.measureText(letter);
+      c.fillText(letter, X + m.actualBoundingBoxLeft, baseline);
+      const mid = X + (m.actualBoundingBoxLeft + m.actualBoundingBoxRight) / 2, up = TOP - 5;
+      c.lineWidth = 6;
+      if (mark === '\u0307') c.fillRect(mid - 3.5, up - 7, 7, 7);
+      else if (mark === '\u0308') { c.fillRect(mid - 10, up - 7, 7, 7); c.fillRect(mid + 3, up - 7, 7, 7); }
+      else if (mark === '\u0306') { c.beginPath(); c.arc(mid, up - 8, 8, 0.1 * Math.PI, 0.9 * Math.PI); c.stroke(); }
+      else if (mark === '\u0327') { c.fillRect(mid - 3, baseline - 1, 6, 5); c.fillRect(mid - 3, baseline + 3, 8, 7); }
+      return [own.xoffset + 4 - X, own.xadvance];
+    }
+    if (/[\u0400-\u052f\u00c0-\u017f]/.test(ch)) {
+      c.font = `400 100px ${SYSTEM}`;
+      const size = 100 * CAP / c.measureText('H').actualBoundingBoxAscent;
+      c.font = `400 ${Math.min(size, 58)}px ${SYSTEM}`;
+      const w = c.measureText(ch).width, k = Math.min(1, 44 / w);
+      c.setTransform(UP * k, 0, 0, UP, X * UP, 0);
+      c.fillText(ch, 0, baseline);
+      return [-X, w * k + 1];
+    }
+    c.font = `700 44px ${ASIAN[hudLang] || SYSTEM}`;
+    c.fillText(ch, X, baseline - 2);
+    return [-X, c.measureText(ch).width + 1];
+  };
+
+  const hudCode = (s, ch) => {
+    const key = letterKey(ch);
+    if (s.codes.has(key)) return s.codes.get(key);
+    const n = s.codes.size, per = s.cols * s.rows, no = Math.floor(n / per);
+    if (!(per > 0) || no >= 8) return null;
+    const x = n % per % s.cols * CELL_W, y = Math.floor(n % per / s.cols) * CELL_H;
+    const sheet = s.sheets[no] || (s.sheets[no] = s.addSheet(no + 1));
+    const [left, advance] = drawLetter(s.work, ch, s);
+    const w = CELL_W * UP, h = CELL_H * UP;
+    const px = s.work.getImageData(0, 0, w, h).data;
+    const inside = new Uint8Array(w * h), outside = new Uint8Array(w * h);
+    for (let i = 0; i < inside.length; i++) { inside[i] = px[i * 4 + 3] > 127 ? 1 : 0; outside[i] = 1 - inside[i]; }
+    const toInk = distances(inside, w, h), toEmpty = distances(outside, w, h);
+    const out = sheet.ctx.createImageData(CELL_W, CELL_H);
+    for (let cy = 0; cy < CELL_H; cy++) for (let cx = 0; cx < CELL_W; cx++) {
+      const i = (cy * UP + 1) * w + cx * UP + 1, o = (cy * CELL_W + cx) * 4;
+      const dist = (toEmpty[i] - toInk[i]) / UP;
+      out.data[o] = out.data[o + 1] = out.data[o + 2] = 255;
+      out.data[o + 3] = Math.max(0, Math.min(254, 127.5 + dist * 127.5 / s.spread));
+    }
+    sheet.ctx.putImageData(out, x, y);
+    sheet.base.update();
+    const code = String.fromCharCode(0xe000 + n);
+    s.chars.set(code, { id: 0xe000 + n, x, y, width: CELL_W, height: CELL_H, xoffset: left, yoffset: -TOP, xadvance: advance, page: no + 1, chnl: 0 });
+    s.codes.set(key, code);
+    return code;
+  };
+
+  // The translation as this font can draw it, or null
+  const hudFor = (obj, text) => {
+    const t = hudTr(text);
+    const font = t != null && obj._options && obj._options.font;
+    const s = font && hudSheet(font);
+    if (!s) return null;
+    let out = '';
+    for (const ch of t) {
+      const c = ch.charCodeAt(0) < 127 ? ch : hudCode(s, ch);
+      if (c == null) return null;
+      out += c;
+    }
+    return out;
+  };
+
+  // Prepares the letters one by one while the game is idle, so nothing has to be drawn in the middle of a match
+  let hudFont = null;
+  const prepareHud = () => {
+    const words = hud, s = hudFont && hud && hudSheet(hudFont);
+    if (!s) return;
+    const todo = [...new Set([...hud.values()].join(''))].filter((ch) => ch.charCodeAt(0) >= 127 && !s.codes.has(letterKey(ch)));
+    const idle = window.requestIdleCallback ? (f) => requestIdleCallback(f, { timeout: 2000 }) : (f) => setTimeout(f, 50);
+    const next = () => {
+      if (hud !== words || !todo.length) return;
+      try { hudCode(s, todo.pop()); } catch (e) { WARN('could not draw a letter:', e); return; }
+      idle(next);
+    };
+    idle(next);
+  };
+
+  const hudSeen = new WeakSet();
+  const hudDrawn = new WeakSet(); // showing a translation now
+  const hudPages = new WeakSet(); // had letters from our picture
+  const hudRemember = (obj) => {
+    if (hudSeen.has(obj)) return;
+    hudSeen.add(obj);
+    hudShown.add(new WeakRef(obj));
+    if (hudShown.size > 3000) for (const r of hudShown) if (!r.deref()) hudShown.delete(r);
+  };
+
+  const patchHudProto = (obj) => {
+    let p = Object.getPrototypeOf(obj);
+    while (p && p !== Object.prototype && !Object.prototype.hasOwnProperty.call(p, 'regenerateText')) p = Object.getPrototypeOf(p);
+    if (!p || p === Object.prototype || typeof p.regenerateText !== 'function') return false;
+    if (obj._options.font && obj._options.font.type === 'sdf') { hudFont = obj._options.font; prepareHud(); }
+    // regenerateText runs for a new text, updateText each time its words change. The game keeps the finished layout in
+    // _options._cache until the words change, so it is cleared when ours differ from what was laid out before.
+    const { regenerateText, updateText } = p;
+    if (typeof updateText !== 'function') return false;
+    const wrap = (orig) => function () {
+      const src = this._text;
+      let t = null, run = orig;
+      try {
+        t = hudFor(this, src);
+        if (t != null || (typeof src === 'string' && /[A-Z]{2}/i.test(src))) hudRemember(this);
+        if (t != null || hudDrawn.has(this)) {
+          this._options._cache = null;
+          if (t != null) hudDrawn.add(this); else hudDrawn.delete(this);
+        }
+        // updateText can't add the pieces for a second picture of letters
+        if (t != null && /[\ue000-\uf8ff]/.test(t)) hudPages.add(this);
+        if (hudPages.has(this)) run = regenerateText;
+      } catch (e) { WARN('could not translate match text:', e); t = null; run = orig; }
+      if (t != null) this._text = t;
+      try { return run.apply(this, arguments); } finally {
+        if (t != null) { this._text = src; stats.hudTexts = (stats.hudTexts || 0) + 1; }
+        // New pieces made while drawing have no position yet
+        if (run === regenerateText && this.parent && hudSeen.has(this)) try { this.updateTransform(); } catch (_) { /* next frame */ }
+      }
+    };
+    p.regenerateText = wrap(regenerateText);
+    p.updateText = wrap(updateText);
+    return true;
+  };
+
+  document.addEventListener('tskin:hud', (e) => {
+    let rows = null;
+    try { const d = JSON.parse(e.detail); rows = d && d.rows; hudLang = (d && d.lang) || ''; } catch (_) { return; }
+    if (!rows && !hud) return;
+    hud = rows ? new Map(rows.filter((r) => r && r[1])) : null;
+    hudMissed.clear();
+    if (hud && !hudPatched) installTextHook();
+    prepareHud();
+    for (const r of hudShown) {
+      const t = r.deref();
+      if (!t || t._destroyed) { hudShown.delete(r); continue; }
+      try { t._options._cache = null; t.setMustRegenerate(); } catch (_) { /* redrawn when its text changes */ }
+    }
+  });
+  document.addEventListener('tskin:hudmiss-get', () => {
+    document.dispatchEvent(new CustomEvent('tskin:hudmiss', { detail: JSON.stringify([...hudMissed]) }));
+  });
+  document.dispatchEvent(new CustomEvent('tskin:hud-get'));
+
+  // ================================================================ sounds
   // TETR.IO keeps all effects in one atlas (/sfx/tetrio.*.rsd) and plays them with
   // source.start(time, offset, duration). We read the atlas and build an offset -> sound name map.
 
   const sfxOffsets = new Map();   // offset (s) -> sound name
   const atlasBuffers = new WeakSet();
   let audioCtx = null;
+  // Decodes files without waiting for the game's own audio context, so even the first sound of the session is yours
+  // (a decoded buffer can be played by any context).
+  let decodeCtx = null;
+  const getDecodeCtx = () => {
+    if (audioCtx) return audioCtx;
+    if (!decodeCtx) { try { decodeCtx = new OfflineAudioContext(2, 1, 48000); } catch (_) { /* wait for the game's */ } }
+    return decodeCtx;
+  };
   const decoded = new Map();      // file id -> AudioBuffer | Promise | null
   const sourceDests = new WeakMap();
   const replacedBy = new WeakMap();
@@ -635,10 +1136,11 @@
   const decodeFile = (id) => {
     if (decoded.has(id)) return decoded.get(id);
     const f = sfx && sfx.files && sfx.files[id];
-    if (!f || !f.url || !audioCtx) return null;
+    const ctx = f && f.url ? getDecodeCtx() : null;
+    if (!ctx) return null;
     const pr = fetch(f.url)
       .then((r) => r.arrayBuffer())
-      .then((ab) => audioCtx.decodeAudioData(ab))
+      .then((ab) => ctx.decodeAudioData(ab))
       .then((buf) => { decoded.set(id, buf); return buf; })
       .catch((e) => { WARN('could not decode sound:', f.name || id, e); decoded.set(id, null); return null; });
     decoded.set(id, pr);
@@ -648,7 +1150,7 @@
   // Decode files one by one (decoding dozens at once can stutter while the game loads)
   let decodeChain = null;
   function decodeAllSfx() {
-    if (decodeChain || !sfx || !sfx.files || !audioCtx) return;
+    if (decodeChain || !sfx || !sfx.files || !getDecodeCtx()) return;
     const ids = Object.keys(sfx.files);
     decodeChain = ids.reduce((p, id) => p.then(() => decodeFile(id)), Promise.resolve());
   }
@@ -720,6 +1222,10 @@
   let lastLine = null; // { ctx, t }
   const isRealAllClear = (ctx) => !!lastLine && lastLine.ctx === ctx && Math.abs(ctx.currentTime - lastLine.t) < 0.05;
 
+  // The game's own node never starts when we play something instead, so it would never get its "ended" event.
+  // We pass it on from our node (or after the sound's length if it is muted).
+  const passEnded = (node) => { try { node.dispatchEvent(new Event('ended')); } catch (_) { /* ignore */ } };
+
   // Sound hooks are only installed when there are custom sound settings; otherwise the game's audio system is not touched.
   const installAudioHooks = () => {
   const SrcProto = window.AudioBufferSourceNode && AudioBufferSourceNode.prototype;
@@ -757,7 +1263,13 @@
           if (entry && entry.file && CLEAR_SOUNDS.has(name) && sfx.duck !== false) duckDrops(this.context);
           if (entry) {
             const vol = typeof entry.vol === 'number' ? entry.vol : 1;
-            if (vol <= 0) { replacedBy.set(this, null); stats.soundsMuted++; return; } // muted
+            if (vol <= 0) { // muted
+              replacedBy.set(this, null);
+              stats.soundsMuted++;
+              const len = typeof duration === 'number' ? duration : this.buffer ? this.buffer.duration : 0;
+              setTimeout(() => passEnded(this), Math.min(30, len) * 1000);
+              return;
+            }
             let buf = null;
             if (entry.file) {
               const d = decoded.get(entry.file);
@@ -777,6 +1289,7 @@
             for (const args of dests) gain.connect(...args);
             if (!dests.length) gain.connect(ctx.destination);
             replacedBy.set(this, src);
+            src.addEventListener('ended', () => passEnded(this), { once: true });
             stats.soundsReplaced++;
             if (entry.combo) lastClear = { ctx, t: ctx.currentTime, src, gain, rate: src.playbackRate.value, vol };
             if (buf) return origStart.call(src, when);
@@ -948,13 +1461,13 @@
     parseHooked = true;
   } catch (_) { /* ignore */ }
 
-  // ---- Renkli ghost stilleri ----
+  // ---- Colored ghost styles ----
   // The game draws the ghost like this: ghost.alpha = SHADOW VISIBILITY; if colorshadow is on, ghost.tint = piece color.
   // We catch the tint assignment right after colorshadow is read (csArmed) and:
   //   piece     → our ghost; its color is replaced with the piece color of the skin you use (Clean Pro blue on Clean Pro etc.)
   //   tp-skin   → the ghost's texture is replaced with your skin's piece and left white: ghost = transparent piece
-  // In both the ghost is drawn 50% transparent (instead of TETR.IO's SHADOW VISIBILITY setting).
-  const GHOST_ALPHA = 0.5;
+  // In both the ghost's opacity is the one chosen in the panel (ghostStyle.alpha, 50% by default) instead of
+  // TETR.IO's SHADOW VISIBILITY setting.
   const PIECES = ['z', 'l', 'o', 's', 'i', 'j', 't'];
   const PIECE_POS = { z: [0, 0], l: [1, 0], o: [2, 0], s: [3, 0], i: [4, 0], j: [0, 1], t: [1, 1] };
   // The game's piece color tables (normal skin and connected skin): color → piece
@@ -969,6 +1482,7 @@
   const ghostSheets = {};     // tp modes: 'hd' | 'uhd' → canvas
   const ghostBases = new Map();
   const ghostTextures = new Map();
+  const ghostSprites = new WeakSet();
 
   // The game draws the piece sheet with a brightness 1.2 / contrast 1.2 filter; we apply the same so the ghost matches
   const adjust = (v) => Math.max(0, Math.min(255, Math.round(((v / 255 - 0.5) * 1.2 + 0.5) * 1.2 * 255)));
@@ -1044,8 +1558,9 @@
   // Returns the color to give the ghost (and changes its texture if needed)
   const ghostTint = (sprite, value) => {
     const piece = TINT_TO_PIECE.get(value);
-    if (!piece || !(sprite.alpha < 1) || !ghostStyle) return value; // not the ghost
-    sprite.alpha = GHOST_ALPHA;
+    if (!piece || !ghostStyle || !(sprite.alpha < 1 || ghostSprites.has(sprite))) return value; // not the ghost
+    ghostSprites.add(sprite); // at 100% opacity it can't be told apart by its transparency next time
+    sprite.alpha = typeof ghostStyle.alpha === 'number' ? ghostStyle.alpha : 0.5;
     stats.ghosts = (stats.ghosts || 0) + 1;
     if (ghostStyle.style === 'piece') return ghostPalette ? ghostPalette[piece] : value;
     const t = pieceTexture(sprite, piece);
@@ -1319,10 +1834,10 @@
         let d = e.detail;
         try { if (typeof d === 'string') d = JSON.parse(d); } catch (_) { return; }
         if (!d || d.req !== req) return;
-        if (d.bytes) { // desktop: the bytes themselves
+        if (d.bytes) { // the bytes themselves
           const b = d.bytes;
           done(b instanceof ArrayBuffer ? b : b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
-        } else if (typeof d.url === 'string' && d.url.startsWith('data:')) { // browser: a data URL
+        } else if (typeof d.url === 'string' && d.url.startsWith('data:')) { // browser, song added before 1.14: a data URL
           fetch(d.url).then((r) => r.arrayBuffer()).then(done, () => done(null));
         } else {
           done(null);
@@ -1378,6 +1893,8 @@
         if (!musicSigs.some((s) => s.id === id)) {
           musicSigs.push({ len: ab.byteLength, head: new Uint8Array(ab.slice(0, 32)), id });
         }
+        // Keep only the last few songs in memory; others are read again when the game asks for them
+        for (const old of musicBytes.keys()) { if (musicBytes.size <= 3) break; if (old !== id) musicBytes.delete(old); }
         stats.musicReplaced = (stats.musicReplaced || 0) + 1;
         LOG('music:', m[1], '->', id);
         return new Response(ab.slice(0), { status: 200, headers: { 'Content-Type': 'audio/mpeg' } });
@@ -1411,11 +1928,18 @@
           (typeof f.vol === 'number' ? f.vol : 1) * (typeof music.vol === 'number' ? music.vol : 1);
         const g = this.context.createGain();
         // The game's gain for its own song is set with setValueAtTime and shows up in .value only once audio
-        // has run; until then we assume 0 dB song gain (-2 dB) and correct it in the next moments.
-        const gameGain = () => (dest.gain && dest.gain.value > 1e-4 ? dest.gain.value : Math.pow(10, -2 / 20));
-        const fix = () => { try { g.gain.value = want / gameGain(); } catch (_) { /* ignore */ } };
-        fix();
-        for (const t of [30, 150, 500, 1500, 4000]) setTimeout(fix, t);
+        // has run; until then we assume 0 dB song gain (-2 dB) and correct it in the next moments. Only a value that
+        // stays the same counts: following a fade-in would make the song far too loud once the fade is over.
+        g.gain.value = want / Math.pow(10, -2 / 20);
+        let last = null;
+        const fix = () => {
+          try {
+            const v = dest.gain ? dest.gain.value : 0;
+            if (v > 0.05 && v === last) g.gain.value = want / v;
+            last = v;
+          } catch (_) { /* ignore */ }
+        };
+        for (const t of [30, 80, 150, 500, 1500, 4000, 4200]) setTimeout(fix, t);
         origConnect.call(this, g);
         return g.connect(dest, ...rest);
       } catch (e) {
@@ -1432,7 +1956,41 @@
     LOG('custom music:', music.mode, Object.keys(music.files).length, 'files');
   };
 
-  // ================================================================ ayarlar
+  // ================================================================ F5 / Ctrl+R during a match
+  // CTRL rotates and R retries by default, so it's easy to reload the page (and drop out of the match) by accident.
+  // In a match the first press only shows a note; a second press within 3 seconds reloads. The game still gets the keys.
+  const GUARD_TEXT = {
+    en: 'You\'re in a match. Press again to reload.', tr: 'Maçtasın. Yenilemek için bir daha bas.',
+    de: 'Du bist in einem Match. Zum Neuladen noch einmal drücken.', ru: 'Ты в матче. Нажми ещё раз, чтобы перезагрузить.',
+    zh: '你正在对局中。再按一次即可重新加载。', ja: '試合中です。もう一度押すと再読み込みします。', ko: '경기 중입니다. 한 번 더 누르면 새로고침합니다.'
+  };
+  const inMatch = () => {
+    const m = document.getElementById('menus');
+    return !!(document.body && document.body.classList.contains('ingame_phys') && m && m.classList.contains('hidden'));
+  };
+  const installReloadGuard = (lang) => {
+    let until = 0, note = null;
+    window.addEventListener('keydown', (e) => {
+      const isReload = e.key === 'F5' || ((e.ctrlKey || e.metaKey) && !e.altKey && e.code === 'KeyR');
+      if (!isReload || !inMatch()) return;
+      const now = performance.now();
+      if (!e.repeat && now < until) return; // second press: let it through
+      e.preventDefault();
+      if (e.repeat) return;
+      until = now + 3000;
+      stats.reloadsHeld = (stats.reloadsHeld || 0) + 1;
+      if (note) note.remove();
+      note = document.createElement('div');
+      note.textContent = GUARD_TEXT[lang] || GUARD_TEXT.en;
+      note.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483647;pointer-events:none;' +
+        'background:rgba(18,18,26,.92);color:#fff;font:600 14px sans-serif;padding:10px 14px;border-radius:8px;border:1px solid #ffb547';
+      document.body.appendChild(note);
+      const mine = note;
+      setTimeout(() => mine.remove(), 3000);
+    }, true);
+  };
+
+  // ================================================================ settings
 
   // Add-on off: undo the hooks installed up front so the game runs as if the add-on weren't there
   const uninstall = () => {
@@ -1453,8 +2011,18 @@
     decodeAllSfx();
   };
 
+  // Tells bridge.js whether the game really runs with the settings it sent (the panel's "reload needed" light)
+  let applied = false, tooLate = false;
+  const report = (what) => document.dispatchEvent(new CustomEvent('tskin:' + what));
+
   document.addEventListener('tskin:data', (e) => {
-    if (ready) return;
+    if (ready) {
+      if (applied || tooLate) return;
+      tooLate = true; // the game has already started without them
+      WARN('settings arrived too late, reload the game');
+      report('late');
+      return;
+    }
     let data = null;
     try {
       data = JSON.parse(e.detail);
@@ -1464,21 +2032,27 @@
       LOG('add-on off');
       flush();
       uninstall();
+      applied = true;
+      report('applied');
       return;
     }
     skin = (data && data.skin) || null;
     bg = (data && data.bg) || null;
     board = (data && data.board) || null;
     sfx = (data && data.sfx) || null;
+    theme = (data && data.theme) || null;
     garbage = (data && data.garbage) || null;
+    gbFade = (data && data.garbageFade) || null;
     if (garbage) LOG('garbage blocks:', garbage.preset);
+    // The first run of this code is the slow one: do it while the game loads, not when the first garbage comes in
+    if (gbFade) setTimeout(() => fadeSheet(new Uint8ClampedArray(92 * 92 * 4).fill(200), 92, 92, false), 1000);
     if (skin) LOG('custom skin loaded:', skin.name || '(unnamed)');
     if (bg) LOG('custom background loaded');
     if (board) LOG('board settings loaded', board);
     if (sfx) LOG('custom sound settings:', Object.keys(sfx.map || {}).length);
     // Only install hooks for features that are on
-    if (board && board.stack && (board.stack.enabled || board.stack.asGarbage)) installStackHook();
-    if (board && board.invert) installTextHook();
+    if (gbFade || (board && board.stack && (board.stack.enabled || board.stack.asGarbage))) installStackHook();
+    if (board && board.invert) { invertText = true; installTextHook(); }
     if (sfx && sfx.map) installAudioHooks();
     if (data && data.game && data.game.skipEnd) installEndSkip();
     if (data && data.music && data.music.files) {
@@ -1493,6 +2067,17 @@
     } else {
       restoreParse(); // feature off: restore JSON.parse right away
     }
+    if (data && data.game && data.game.reloadGuard) {
+      const l = data.lang && data.lang !== 'auto' ? data.lang : String(navigator.language || 'en').slice(0, 2).toLowerCase();
+      installReloadGuard(l);
+    }
+    // What the panel shows under "What's working now"
+    stats.on = {
+      skin: !!(skin && skin.minos), ghost: !!(ghostStyle || (skin && skin.ghost)), ghostStyle: !!ghostStyle, bg: !!bg,
+      board: !!(board && (board.grid || board.gridAlpha < 0.999 || board.invert || board.blackBorder || board.bgColor)), garbage: !!garbage, fade: !!gbFade, theme: !!theme,
+      stack: !!(board && board.stack), sfx: !!sfx, music: !!(data && data.music), skipEnd: !!(data && data.game && data.game.skipEnd),
+      centerSelf: !!(data && data.game && data.game.centerSelf), fpsCap: !!(data && data.game && data.game.fpsCap > 0)
+    };
     fpsCap = data && data.game && data.game.fpsCap > 0 ? Math.round(data.game.fpsCap) : 0;
     if (fpsCap) {
       LOG('FPS cap:', fpsCap);
@@ -1504,6 +2089,8 @@
       installLayoutHook();
     }
     flush();
+    applied = true;
+    report('applied');
   });
 
   // If the data never arrives, don't keep the game waiting.

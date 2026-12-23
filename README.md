@@ -1,15 +1,19 @@
-# TETR.IO Kit
+# RA Kit for TETR.IO
 
-Custom skins, ghost styles, board colors, backgrounds, garbage blocks, music and sound effects for
-[TETR.IO](https://tetr.io) — in your browser **and** in TETR.IO Desktop.
+Custom skins, ghost styles, board colors, backgrounds, garbage blocks, music, sound effects and translated menus for
+[TETR.IO](https://tetr.io) — in your browser **and** in TETR.IO Desktop. (Formerly *TETR.IO Kit*.)
 
 Visual and audio changes only: the game's mechanics are not touched, and other players don't see your skin.
 Languages: English · Türkçe · Deutsch · Русский · 中文 · 日本語 · 한국어 (asked on first run). **[Türkçe ↓](#türkçe)**
+
+> **Please don't report bugs to TETR.IO while this add-on is on.** Turn it off with the switch at the top of the
+> panel, reload the game and check whether the problem is still there. If it's gone, report it [here](../../issues).
 
 <p>
   <img src="docs/screenshots/skin-tab.png" width="240" alt="Skin tab">
   <img src="docs/screenshots/board-tab.png" width="240" alt="Board tab">
   <img src="docs/screenshots/sounds-tab.png" width="240" alt="Sounds tab">
+  <img src="docs/screenshots/game-tab.png" width="240" alt="Game tab">
 </p>
 
 ## Download
@@ -68,18 +72,22 @@ modified.
 ## What's inside
 
 **Skin**
-- 10 built-in skins drawn by the add-on: Default, Clean Pro, Flat Color, Mono (any color), Glass, Neon,
-  Pixel, Candy, Metal, Pastel.
-- 12 community skins from openly licensed art (below).
+- 14 built-in skins drawn by the add-on: Default, Clean Pro, Flat Color, Mono (any color), Glass, Neon,
+  Pixel, Candy, Metal, Pastel, Arcade Gloss, 16-bit, Pixel Jelly, Color-blind friendly.
+- 19 community skins from openly licensed art (below).
 - Your own skin file: TETR.IO's square format, connected skins, or the old 12-block strip. Save several and
   switch between them.
-- Ghost: framed ghost in white or in the piece's color, the skin's own piece at 50%, or any single color.
-- Garbage blocks: TETR.IO black/gray/red, black/gray/red made from *your* skin, flat colors, or your own image.
+- Ghost: framed ghost in white or in the piece's color, the skin's own piece, or any single color; opacity is
+  adjustable. Your own ghost files work with every skin and stay when you change it.
+- Garbage blocks: made from *your* skin in any color, TETR.IO black/gray/red, flat colors, or your own image.
+- Garbage color by height: fades from one color to another as garbage rises, e.g. black to red, or a full rainbow.
 
 **Board**
+- Designs: the HOLD / NEXT panels, the board's frame, background and grid in one style: Neon, Sakura, Royal, Pixel, or your
+  own colors and picture (or draw the whole panels from a template). They also replace the winter event's look.
 - Grid visibility, inverted colors (white board, black lines).
-- Grid style: the game's lines or a built-in look (lines, dots, crosses, boxes, checker) in any color, or your
-  own grid image (one cell repeated, or a 1024×1024 sheet in TETR.IO's layout).
+- Grid style: the game's lines or a built-in look (lines, dots, crosses, boxes, checker, columns, carbon, diamonds,
+  rivets) in any color, or your own grid image (one cell repeated, or a 1024×1024 sheet in TETR.IO's layout).
 - One-color board background, with colors picked from your current skin.
 - Black frame.
 - Placed pieces in one color, or looking exactly like garbage.
@@ -95,15 +103,25 @@ modified.
 - Mute the game's "thud" sounds on the piece that clears lines.
 
 **Game**
-- Skip end-of-game banners (VICTORY, DEFEAT, …).
-- Your board always in the center in Tetra League and custom rooms.
+- **Your board always in the center** in Tetra League and custom rooms, opponents small at the sides.
+- **The game in your language** (off by default): turn on *Translate TETR.IO* and pick Türkçe, Deutsch, Русский, 中文,
+  日本語 or 한국어 next to it. Menus, settings and in-match labels (ATTACK, PIECES, COMBO…); applies without a reload. An unofficial translation; chat, names and the game's own
+  warnings are left alone (rare exception: in a match, a player named exactly like a label, e.g. COMBO).
+- Skip end-of-game banners (VICTORY, DEFEAT, …; off by default).
+- Ask before F5 reloads the page during a match.
 - FPS limit.
-- Optional ad blocking on tetr.io (off by default).
+
 
 **More**
-- Export / import all settings — the same file works in the browser and on desktop.
+- Export / import all settings, with undo — the same file works in the browser and on desktop.
+- "What's working now": see which features are active in the open game, e.g. after a TETR.IO update.
 - Optional log for troubleshooting (off by default).
-- Desktop only: fix for the frozen cursor in fullscreen on some GPUs, auto-reinstall after TETR.IO updates.
+- Desktop only: two optional Windows fixes (frozen cursor in fullscreen, duplicate windows in Alt+Tab) and
+  auto-reinstall after TETR.IO updates.
+
+### Designs
+
+![Neon, Sakura, Royal and Pixel](docs/screenshots/designs.png)
 
 ### Community skins
 
@@ -112,6 +130,8 @@ modified.
 | ![Bevel](docs/skins/bevel.png)<br>Bevel — Kenney, CC0 | ![Glossy Square](docs/skins/glossy.png)<br>Glossy Square — Kenney, CC0 | ![Sticker](docs/skins/sticker.png)<br>Sticker — Kenney, CC0 | ![Cute](docs/skins/cute.png)<br>Cute — antony_morar, CC BY 4.0 |
 | ![Watercolor](docs/skins/watercolor.png)<br>Watercolor — TinyWorlds, CC0 | ![Marble](docs/skins/marble.png)<br>Marble — Kenney, CC0 | ![Stone Wall](docs/skins/stone-wall.png)<br>Stone Wall — Kenney, CC0 | ![Retro Console](docs/skins/retro-console.png)<br>Retro Console — devurandom, CC0 |
 | ![Cracked](docs/skins/cracked.png)<br>Cracked — Color Optimist, CC0 | ![Classic Shine](docs/skins/classic-shine.png)<br>Classic Shine — Color Optimist, CC0 | ![Symbols](docs/skins/symbols.png)<br>Symbols — Iwan Gabovitch, CC0 | ![Pixel Arcade](docs/skins/pixel-arcade.png)<br>Pixel Arcade — Buch, CC0 |
+| ![Pixel Ruby](docs/skins/pixel-ruby.png)<br>Pixel Ruby — Kutejnikov, CC0 | ![Pixel Plate](docs/skins/pixel-plate.png)<br>Pixel Plate — Kutejnikov, CC0 | ![Arcade Gem](docs/skins/arcade-gem.png)<br>Arcade Gem — R3tr0BoiDX, CC0 | ![Puzzle Panel](docs/skins/puzzle-panel.png)<br>Puzzle Panel — Haley Halcyon, CC0 |
+| ![Crystal](docs/skins/crystal.png)<br>Crystal — Matriax, CC0 | ![Gloss Button](docs/skins/gloss-button.png)<br>Gloss Button — Kenney, CC0 | ![Soft Fold](docs/skins/soft-fold.png)<br>Soft Fold — PunyGames, CC0 | |
 
 Sources and changes: [CREDITS.txt](extension/presets/skins/CREDITS.txt).
 
@@ -123,15 +143,35 @@ same files are inside both zips.
 ## FAQ
 
 - **Do other players see my skin?** No. Everything happens on your screen only.
-- **Does it change gameplay?** No. It only swaps images and sounds and hides end-of-game banners.
+- **Does it change gameplay?** It doesn't touch the rules, handling, timing or anything sent to the server, and it
+  gives no hints. Besides images and sounds, some options (all off by default) change what you see around the
+  game: where the boards are placed, how many frames are drawn (FPS limit) and whether you wait for the
+  end-of-game banners.
+- **Is it allowed?** It is unofficial and not approved by TETR.IO. TETR.IO shows its own "client modified" notice;
+  the add-on leaves it alone. Use it at your own discretion.
 - **Does it collect data?** No. No analytics, no servers; settings stay on your computer. See [PRIVACY.md](PRIVACY.md).
+- **Why can't the Zenith tower music be replaced?** It's left alone on purpose, following the game's requests about
+  that soundtrack.
 - **What about holiday events?** The add-on works with TETR.IO's winter event (its festive skin, board,
   backgrounds and sounds are replaced by yours). Snow on the stack is the game's own: turn it off in the game's
   CONFIG with "add salt to the board", or turn the whole event look off with "i'm a grinch".
-- **Alt+Tab fills up with copies of TETR.IO (Desktop, fullscreen)?** Fixed in 1.12.1: update the add-on, then
-  restart Explorer once (or sign out) to clear the copies that are already there.
+- **Alt+Tab fills up with copies of TETR.IO (Desktop, fullscreen)?** Turn on
+  F9 → More → Desktop → *No duplicate game windows in Alt+Tab*, then restart Explorer once (or sign out) to clear the copies that are already there.
 - **Something broke after a TETR.IO update?** Turn the add-on off with the switch at the top (or "Back to
   default") and open an [issue](../../issues).
+
+## What the desktop version runs on your computer
+
+The zip contains no program or script, but the add-on creates two small files itself. Both are readable in
+`%APPDATA%\tetrio-desktop\tetrio-skin` and their source is in [`main.js`](desktop/app/main.js):
+
+| File | When | What it does | Turn it off |
+|---|---|---|---|
+| `win-fix.ps1` | Only with *No duplicate game windows in Alt+Tab* on, from the first fullscreen until TETR.IO closes | Runs in a hidden PowerShell with `-ExecutionPolicy Bypass` (for this file only) and corrects one style bit of TETR.IO's own window | F9 → More → Desktop, or say no on the first start |
+| `task.cmd` | When TETR.IO updates itself, or when you press *Uninstall add-on* | Waits for TETR.IO to close, lets the update install, puts the add-on back (or removes it), starts TETR.IO, deletes itself | F9 → More → *Reinstall the add-on after TETR.IO updates* |
+
+*Prevent cursor freeze in fullscreen* starts TETR.IO with Chromium's `--disable-direct-composition`, which can
+add a little latency on some PCs. New installs are asked about both fixes on the first start.
 
 ## Repository layout
 
@@ -140,12 +180,14 @@ extension/      the browser extension (manifest.json is here) → tetrio-kit-ext
 desktop/app/    the TETR.IO Desktop add-on                    → tetrio-kit-desktop.zip
                 (panel/ and tskin/ are copies of the extension's files)
 docs/           screenshots and skin previews for this page
+tools/, tests/  sync, checks and zip building — see CONTRIBUTING.md
 ```
 
 ## Credits and license
 
 - Code: [MIT](LICENSE).
-- Community skins: Kenney, antony_morar, TinyWorlds, devurandom, Color Optimist, Iwan Gabovitch, Buch via OpenGameArt (CC0 / CC BY 4.0).
+- Community skins: Kenney, antony_morar, TinyWorlds, devurandom, Color Optimist, Iwan Gabovitch, Buch, Kutejnikov,
+  R3tr0BoiDX, Haley Halcyon, Matriax, PunyGames via OpenGameArt (CC0 / CC BY 4.0).
 
 Unofficial fan project — not affiliated with or endorsed by TETR.IO or osk. "Tetris" is a trademark of
 The Tetris Company; this project has no connection to it.
@@ -154,8 +196,8 @@ The Tetris Company; this project has no connection to it.
 
 ## Türkçe
 
-TETR.IO için özel skin, ghost, tahta renkleri, arka plan, garbage blokları, müzik ve ses efektleri — hem tarayıcıda
-hem TETR.IO Desktop'ta. Sadece görüntü ve ses değişir; oyunun mekaniğine dokunulmaz, rakipler senin
+TETR.IO için özel skin, ghost, tahta renkleri, arka plan, garbage blokları, müzik, ses efektleri ve Türkçe menüler — hem
+tarayıcıda hem TETR.IO Desktop'ta. (Eski adı: *TETR.IO Kit*.) Sadece görüntü ve ses değişir; oyunun mekaniğine dokunulmaz, rakipler senin
 skin'ini görmez.
 
 **İndir**
@@ -174,6 +216,17 @@ skin'ini görmez.
 3. `app.asar` → `tetrio.asar` ve `app.asar.unpacked` → `tetrio.asar.unpacked` olarak adlarını değiştir.
 4. Zip'teki **`app`** klasörünü `resources`'a sürükle.
 5. TETR.IO'yu aç; ilk açılışta dil sorulur, sonra ayarlar için oyunda **F9**.
+
+**Oyunu Türkçe yapmak:** Oyun sekmesi → *TETR.IO'yu çevir* anahtarını aç, sağından dili seç. Varsayılan kapalıdır;
+kapatınca oyun yeniden İngilizce olur. Menüler, ayarlar ve maç içi yazılar (ATTACK, PIECES…) çevrilir. Resmi olmayan bir çeviridir; sohbete ve adlara dokunmaz.
+
+**Lütfen eklenti açıkken TETR.IO'ya hata bildirme.** Önce eklentiyi kapatıp oyunu yenile; sorun kaybolduysa
+[buraya](../../issues) yaz.
+
+**Masaüstünde çalıştırılan dosyalar:** zip'te program ya da betik yok, ama eklenti iki küçük dosyayı kendisi
+oluşturur: `win-fix.ps1` (yalnızca *Alt+Tab'da oyun penceresi çoğalmasın* açıkken; gizli PowerShell,
+`-ExecutionPolicy Bypass`) ve `task.cmd` (TETR.IO güncellenirken ya da eklentiyi kaldırırken). İkisi de
+F9 → Diğer'den kapatılabilir; ayrıntılar yukarıdaki İngilizce tabloda.
 
 Kaldırmak için: F9 → Diğer → *Eklentiyi kaldır*. Bütün ayarların açıklaması
 [README.tr.txt](extension/README.tr.txt) dosyasında.

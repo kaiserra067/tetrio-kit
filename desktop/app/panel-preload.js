@@ -1,7 +1,7 @@
-// TETR.IO Kit — desktop settings window (F9).
+// RA Kit for TETR.IO — desktop settings window (F9).
 // The settings panel is the same as the browser extension's popup (panel\popup.html); the
 // chrome.storage / chrome.tabs / chrome.runtime it uses are wired to main.js here:
-//   - ayarlar %APPDATA%\tetrio-desktop\tetrio-skin\ayarlar.json'a kaydedilir
+//   - settings are saved to %APPDATA%\tetrio-desktop\tetrio-skin\settings.json
 //   - the "Reload TETR.IO" button reloads the game window
 (() => {
   const { ipcRenderer } = require('electron');
@@ -19,6 +19,11 @@
     for (const fn of listeners) { try { fn(changes, 'local'); } catch (e) { console.error(e); } }
   });
 
+  const msgListeners = new Set();
+  ipcRenderer.on('tskin:msg', (_e, msg) => {
+    for (const fn of msgListeners) { try { fn(msg, {}, () => {}); } catch (e) { console.error(e); } }
+  });
+
   const local = {
     get: (...a) => wrap(ipcRenderer.invoke('tskin:st-get', typeof a[0] === 'function' ? null : a[0]), a),
     set: (...a) => wrap(ipcRenderer.invoke('tskin:st-set', a[0]), a),
@@ -31,7 +36,8 @@
     runtime: {
       id: 'tetrio-skin-desktop',
       getURL: (p) => new URL(String(p).replace(/^\//, ''), location.href).href,
-      getManifest: () => ({ version: info.version || '?', name: 'TETR.IO Kit' })
+      getManifest: () => ({ version: info.version || '?', name: 'RA Kit for TETR.IO' }),
+      onMessage: { addListener: (fn) => msgListeners.add(fn), removeListener: (fn) => msgListeners.delete(fn) }
     },
     storage: {
       local,
@@ -39,6 +45,7 @@
     },
     tabs: {
       query: (...a) => wrap(ipcRenderer.invoke('tskin:tabs'), a),
+      sendMessage: (id, msg, ...a) => wrap(ipcRenderer.invoke('tskin:ask', id, msg), a),
       reload: (id, ...a) => wrap(ipcRenderer.invoke('tskin:reload', id), a),
       create: (...a) => wrap(Promise.resolve(null), a) // already a large window on desktop
     }

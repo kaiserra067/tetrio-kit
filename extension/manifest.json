@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "TETR.IO Kit",
+  "name": "RA Kit for TETR.IO",
   "default_locale": "en",
-  "version": "1.13.0",
+  "version": "1.14.0",
   "description": "__MSG_extDesc__",
   "icons": {
     "16": "icon16.png",
@@ -10,14 +10,11 @@
     "48": "icon48.png",
     "128": "icon128.png"
   },
-  "permissions": ["storage", "unlimitedStorage", "declarativeNetRequest"],
+  "permissions": ["storage", "unlimitedStorage"],
   "host_permissions": ["https://tetr.io/*"],
   "background": { "service_worker": "background.js" },
-  "declarative_net_request": {
-    "rule_resources": [{ "id": "ads", "enabled": false, "path": "adblock-rules.json" }]
-  },
   "action": {
-    "default_title": "TETR.IO Kit",
+    "default_title": "RA Kit for TETR.IO",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icon16.png",
@@ -33,7 +30,7 @@
     },
     {
       "matches": ["https://tetr.io/*"],
-      "js": ["payload.js", "bridge.js"],
+      "js": ["payload.js", "bridge.js", "gamelang-data.js", "gamelang.js"],
       "run_at": "document_start"
     }
   ]

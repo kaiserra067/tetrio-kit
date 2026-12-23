@@ -2,7 +2,7 @@
 // chrome.storage.local.music = {
 //   enabled: bool,
 //   mode: 'playlist' (every song the game plays becomes one of yours) | 'replace' (chosen song by song),
-//   files: { id: { name, duration, lufs, vol } }   the contents are under musf_<id> (desktop: separate files)
+//   files: { id: { name, duration, lufs, vol } }   the contents are stored apart, see "file contents" below
 //   playlist: [id],  map: { gameSong: id },  shuffle: bool,  keepMenu: bool,  skip: [gameSong]
 // }
 // Loudness: each file's integrated loudness (ITU BS.1770) is measured here; in game it is played as loud as
@@ -90,12 +90,64 @@
   const fmtTime = (s) => { const t = Math.round(s || 0); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
   const fileIds = () => music.playlist.filter((id) => music.files[id]);
 
+  // ---------------------------------------------------------------- file contents
+  // Browser: pieces of 1 MB, so the game page can read a song little by little (bridge.js):
+  //   musf_<id> = { parts, size },  musf_<id>.0, musf_<id>.1 … = base64
+  // Desktop: one data URL under musf_<id>; main.js turns it into a file. The browser version did the same before 1.14.
+  const PIECE = 1024 * 1024;
+  const store = chrome.storage.local;
+  const asDataUrl = (blob) => new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
+  const partKeys = (id, head) => Array.from({ length: (head && head.parts) || 0 }, (_, n) => fileKey(id) + '.' + n);
+  async function writeFile(id, blob) {
+    if (window.tskinDesktop) { await store.set({ [fileKey(id)]: await asDataUrl(blob) }); return; }
+    const head = { parts: Math.ceil(blob.size / PIECE), size: blob.size };
+    const keys = partKeys(id, head);
+    try {
+      for (const [n, k] of keys.entries()) {
+        const url = await asDataUrl(blob.slice(n * PIECE, (n + 1) * PIECE));
+        await store.set({ [k]: url.slice(url.indexOf(',') + 1) });
+      }
+      await store.set({ [fileKey(id)]: head }); // last: a half-written song is never used
+    } catch (e) {
+      await store.remove(keys).catch(() => {});
+      throw e;
+    }
+  }
+  async function readFile(id) { // ArrayBuffer or null
+    const head = (await store.get(fileKey(id)))[fileKey(id)];
+    if (typeof head === 'string') return (await fetch(head)).arrayBuffer();
+    if (!head) return null;
+    const blobs = [];
+    for (const k of partKeys(id, head)) blobs.push(await (await fetch('data:;base64,' + (await store.get(k))[k])).blob());
+    return new Blob(blobs).arrayBuffer();
+  }
+  async function deleteFile(id) {
+    const head = (await store.get(fileKey(id)))[fileKey(id)];
+    await store.remove([fileKey(id), ...partKeys(id, head)]);
+  }
+  // Songs added before 1.14 (browser): store them in pieces once
+  async function splitOldFiles() {
+    if (window.tskinDesktop) return;
+    for (const id of fileIds()) {
+      const head = (await store.get(fileKey(id)))[fileKey(id)];
+      if (typeof head !== 'string') continue;
+      await writeFile(id, await (await fetch(head)).blob());
+      if (!music.files[id]) await deleteFile(id); // removed meanwhile
+    }
+  }
+
   async function save(msg) {
     try {
       for (const id of Object.keys(music.files)) if (!music.playlist.includes(id)) music.playlist.push(id);
       music.playlist = music.playlist.filter((id) => music.files[id]);
       for (const [song, id] of Object.entries(music.map)) if (!music.files[id]) delete music.map[song];
       music.skip = music.keepMenu ? MENU_SONGS.slice() : [];
+      PanelSync.mine('music', music);
       await chrome.storage.local.set({ music });
       if (msg) setMsg(msg, 'ok');
     } catch (e) {
@@ -158,10 +210,10 @@
     if (!f) return;
     setMsg('Loading…');
     try {
-      const url = (await chrome.storage.local.get(fileKey(id)))[fileKey(id)];
-      if (!url) throw new Error('file not found');
+      const bytes = await readFile(id);
+      if (!bytes) throw new Error('file not found');
       actx = actx || new AudioContext();
-      const buf = await actx.decodeAudioData(await (await fetch(url)).arrayBuffer());
+      const buf = await actx.decodeAudioData(bytes);
       const src = actx.createBufferSource();
       const g = actx.createGain();
       g.gain.value = playGain(f); // matched to the game's music, like in game
@@ -191,14 +243,8 @@
         const ab = await file.arrayBuffer();
         const buf = await new OfflineAudioContext(2, 1, SR).decodeAudioData(ab.slice(0)); // 48 kHz for the measurement
         const lufs = integratedLufs(buf);
-        const url = await new Promise((resolve, reject) => {
-          const r = new FileReader();
-          r.onload = () => resolve(r.result);
-          r.onerror = () => reject(r.error);
-          r.readAsDataURL(file);
-        });
         const id = newId();
-        await chrome.storage.local.set({ [fileKey(id)]: url });
+        await writeFile(id, file);
         music.files[id] = { name: file.name, duration: Math.round(buf.duration * 10) / 10, lufs, vol: 1 };
         music.playlist.push(id);
         added++;
@@ -222,7 +268,7 @@
     if (!f) return;
     if (player && player.id === id) stop();
     delete music.files[id];
-    await chrome.storage.local.remove(fileKey(id));
+    await deleteFile(id);
     await save(`${f.name} removed. Reload the TETR.IO tab.`);
     render();
   }
@@ -291,7 +337,7 @@
     slider.max = '200';
     slider.step = '5';
     slider.value = String(Math.round((typeof f.vol === 'number' ? f.vol : 1) * 100));
-    slider.setAttribute('aria-label', 'Volume');
+    slider.setAttribute('aria-label', `${f.name}: ${window.tskinT('Volume')}`);
     const out = document.createElement('output');
     out.textContent = slider.value + '%';
     slider.addEventListener('input', () => {
@@ -435,7 +481,7 @@
     await save(music.keepMenu ? 'Menus keep the game\'s music. Reload the TETR.IO tab.' : 'Menus play your music too. Reload the TETR.IO tab.');
   });
 
-  chrome.storage.local.get('music').then(({ music: saved }) => {
+  const adopt = (saved) => {
     if (saved && typeof saved === 'object') {
       music = {
         enabled: !!saved.enabled,
@@ -449,5 +495,7 @@
       for (const id of Object.keys(music.files)) if (!music.playlist.includes(id)) music.playlist.push(id);
     }
     render();
-  });
+  };
+  PanelSync.follow('music', adopt); // changed in another open panel
+  chrome.storage.local.get('music').then(({ music: saved }) => { adopt(saved); return splitOldFiles(); }).catch(() => { /* next time */ });
 })();

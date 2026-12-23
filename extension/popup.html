@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>TETR.IO Kit</title>
+<title>RA Kit for TETR.IO</title>
 <style>
   /* Colors: ink-navy background, one accent color (blue), amber while a reload is pending.
      The strip in the header uses TETR.IO's 7 piece colors. */
@@ -15,7 +15,7 @@
     --line-soft: #252b3d;
     --text: #e7e9f1;
     --muted: #8f96ae;
-    --faint: #626a84;
+    --faint: #8b92ab;
     --accent: #59a8ff;
     --accent-ink: #0d2340;
     --pending: #ffb547;
@@ -40,9 +40,9 @@
 
   /* ---------- Sticky top: title + reload + tabs ---------- */
   .top { position: sticky; top: 0; z-index: 10; background: var(--ink); box-shadow: 0 8px 14px -10px #000c; }
-  header { display: flex; align-items: center; gap: 10px; padding: 12px 14px 10px; }
+  header { display: flex; align-items: center; gap: 8px; padding: 12px 14px 10px; }
   header img { width: 26px; height: 26px; image-rendering: pixelated; }
-  header h1 { margin: 0; font: 600 17px/1.05 var(--display); letter-spacing: .2px; white-space: nowrap; }
+  header h1 { margin: 0; flex: none; font: 600 17px/1.05 var(--display); letter-spacing: .2px; white-space: nowrap; }
   header h1 span { display: block; color: var(--muted); font: 400 11.5px/1.2 var(--body); letter-spacing: 0; }
   header h1 em { font-style: normal; color: var(--faint); font-size: 10.5px; margin-left: 2px; }
   .iconBtn {
@@ -52,15 +52,16 @@
   }
   .iconBtn:hover { color: var(--text); border-color: #3a4260; }
   #reload {
-    margin-left: auto; display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px;
+    margin-left: auto; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; min-width: 0; position: relative;
     border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--surface);
     font-weight: 600; cursor: pointer; white-space: nowrap;
   }
   #reload svg { flex: none; }
+  #reloadLabel { overflow: hidden; text-overflow: ellipsis; } /* long translations must not push the button next to it out */
   #reload:hover { border-color: #3a4260; }
-  #reload .pip { display: none; width: 7px; height: 7px; border-radius: 50%; }
+  #reload .pip { display: none; position: absolute; top: -4px; right: -4px; width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--ink); box-sizing: content-box; }
   #reload.pending { border-color: var(--pending); color: #1d1405; background: var(--pending); animation: nudge 1.6s ease-in-out 1; }
-  #reload.pending .pip { display: block; background: #1d1405; }
+  #reload.pending .pip { display: block; background: var(--err); }
   @keyframes nudge { 0%, 100% { box-shadow: 0 0 0 0 #ffb54700; } 40% { box-shadow: 0 0 0 5px #ffb54740; } }
 
   /* TETR.IO's piece colors: Z L O S I J T */
@@ -179,7 +180,10 @@
     font: 600 13px/1 var(--display); letter-spacing: 2px; border: 1px dashed var(--line);
   }
 
+  #themePreview { display: block; width: 100%; height: auto; margin: 8px 0 10px; border-radius: var(--radius-m); background: #1a1f2e; }
+  button.theme canvas { display: block; width: 100%; height: auto; margin-bottom: 5px; border-radius: 4px; }
   .colorRow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+  .colorRow[hidden] { display: none; }
   .colorRow > span { flex-basis: 100%; color: var(--muted); font-size: 12px; }
   .colorRow > span small, .group h2 small { color: var(--faint); font-size: 11px; font-weight: 400; }
   button.swatch {
@@ -213,6 +217,17 @@
   button.gstyle b { font-weight: 600; font-size: 12px; }
   button.gstyle small { color: var(--muted); font-size: 11px; }
   .gridStyles button.gstyle canvas { width: 66px; height: 33px; }
+  .fadeBox { display: grid; grid-template-columns: 80px 1fr; gap: 12px; margin-top: 8px; align-items: start; }
+  .fadeBox[hidden] { display: none; }
+  .fadeBox canvas#fadePreview { width: 80px; height: 160px; border-radius: 5px; background: #08080a; }
+  .fadeBox .gstyles { margin-top: 0; }
+  .fadeBox button.gstyle { padding: 5px; }
+  .fadeBox button.gstyle canvas { width: 100%; height: 12px; }
+  .fadeBox .colorRow { gap: 10px; }
+  .fadeBox #fadeFlip { margin-left: auto; }
+  .fadeRows { display: block; margin-top: 10px; color: var(--muted); font-size: 12px; }
+  .fadeRows b { color: var(--text); }
+  .fadeRows input { display: block; width: 100%; margin: 4px 0 0; }
   .customColor { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; cursor: pointer; }
   .customColor input { width: 24px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 5px; background: none; cursor: pointer; }
 
@@ -225,6 +240,23 @@
   label.drop strong { display: block; color: var(--text); font-size: 13px; font-weight: 600; }
   label.drop + .preview + label.drop, label.drop + label.drop { margin-top: 8px; }
   input[type=file] { display: none; }
+  /* Inside a drop zone the file input stays reachable with the keyboard (Tab, then Space or Enter) */
+  label.drop { position: relative; }
+  label.drop input[type=file] { display: block; position: absolute; width: 1px; height: 1px; padding: 0; opacity: 0; overflow: hidden; clip-path: inset(50%); }
+  label.drop:focus-within { border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: 2px; }
+  .typeRow { display: flex; align-items: center; gap: 8px; margin-top: 6px; color: var(--muted); font-size: 12px; }
+  .typeRow[hidden] { display: none; }
+  .typeRow select { width: auto; padding: 4px 6px; }
+  .thumb.ghostThumb { background-color: #2a3044; }
+  /* Switch on the left, its choice on the right */
+  .switchRow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .switchRow .switch { flex: 1; min-width: 150px; }
+  .switchRow select { width: auto; min-width: 128px; }
+  .kv dd.good { color: var(--ok); }
+  .kv dd.bad { color: var(--err); }
+  a.link { color: var(--accent); text-decoration: none; }
+  a.link:hover { text-decoration: underline; }
+  .notice { margin-top: 10px; padding: 9px 11px; border: 1px solid var(--line); border-left: 3px solid var(--pending); border-radius: var(--radius-s); font-size: 12px; color: var(--text); }
   .preview { display: none; margin-top: 8px; }
   .preview.show { display: block; }
   .preview canvas { display: block; max-width: 100%; border-radius: 6px;
@@ -366,7 +398,7 @@
 <div id="langFirst" class="langFirst" data-noi18n hidden role="dialog" aria-modal="true" aria-labelledby="lfTitle">
   <div class="lfCard">
     <img src="icon48.png" alt="">
-    <h2 id="lfTitle">TETR.IO Kit</h2>
+    <h2 id="lfTitle">RA Kit for TETR.IO</h2>
     <p class="lfAsk">Choose your language · Dilini seç · Sprache wählen<br>Выбери язык · 选择语言 · 言語を選択 · 언어 선택</p>
     <div class="lfList">
       <button type="button" data-lang="tr"><span>Türkçe</span><small></small></button>
@@ -380,10 +412,22 @@
     <p class="lfNote" id="lfNote"></p>
   </div>
 </div>
+<!-- First run on desktop, after the language: the two Windows fixes are the player's choice (general.js) -->
+<div id="deskFirst" class="langFirst" hidden role="dialog" aria-modal="true" aria-labelledby="dfTitle">
+  <div class="lfCard" style="text-align: left;">
+    <h2 id="dfTitle">Two Windows fixes</h2>
+    <p class="lfAsk">Only needed if you have these problems. You can change both later under More › Desktop.</p>
+    <label class="switch"><input type="checkbox" id="dfCursor" checked> Prevent cursor freeze in fullscreen</label>
+    <div class="hint" style="margin: 0 0 10px;">Starts TETR.IO with <code>--disable-direct-composition</code>. Can add a little latency on some PCs.</div>
+    <label class="switch"><input type="checkbox" id="dfAltTab"> No duplicate game windows in Alt+Tab</label>
+    <div class="hint" style="margin: 0 0 14px;">For fullscreen on Windows 11. Runs a small hidden PowerShell helper (<code>win-fix.ps1</code>) while the game is in fullscreen.</div>
+    <button class="btn primary" type="button" id="dfGo">Continue</button>
+  </div>
+</div>
 <div class="top">
   <header>
     <img src="icon48.png" alt="">
-    <h1>TETR.IO <span>Kit <em id="ver"></em></span></h1>
+    <h1>RA Kit <span>for TETR.IO <em id="ver"></em></span></h1>
     <button id="reload" title="Reloads open TETR.IO tabs so your changes show up in the game">
       <span class="pip"></span>
       <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -479,15 +523,21 @@
     <div class="preview" id="minoPreview">
       <canvas id="minoCanvas"></canvas>
       <div class="meta" id="minoMeta"></div>
+      <label class="typeRow">Type
+        <select id="minoType"><option value="tetrio">Simple (5×2 blocks)</option><option value="connected">Connected</option></select>
+      </label>
     </div>
     <label class="drop" id="ghostDrop" style="margin-top: 8px;">
       <strong>+ Upload ghost skin <span style="color: var(--muted); font-weight: 400;">(optional)</span></strong>
-      If you skip this, TETR.IO's ghost stays.
+      If you skip this, TETR.IO's ghost stays. A ghost on its own goes to "Your ghosts" and works with any skin.
       <input type="file" id="ghostFile" accept="image/*,.svg">
     </label>
     <div class="preview" id="ghostPreview">
       <canvas id="ghostCanvas"></canvas>
       <div class="meta" id="ghostMeta"></div>
+      <label class="typeRow">Type
+        <select id="ghostType"><option value="tetrio">Simple (5×2 blocks)</option><option value="connected">Connected</option></select>
+      </label>
     </div>
     <div class="row" style="margin-top: 10px;">
       <button class="btn primary" id="save" disabled>Save skin</button>
@@ -497,7 +547,7 @@
       <summary>Which skin files work?</summary>
       <ul>
         <li><b>TETR.IO simple format:</b> square image, 5×2 blocks (Z L O S I / J T hold garbage dark-garbage). The game's own <code>tetrio.png</code> layout.</li>
-        <li><b>Connected:</b> square, large sheet (<code>connected.png</code> layout). Detected automatically.</li>
+        <li><b>Connected:</b> square, large sheet (<code>connected.png</code> layout). Detected from the size; if it looks wrong, change "Type" under the preview.</li>
         <li><b>Old strip (372×30):</b> 12 blocks side by side: Z L O S I J T, ghost, hold, garbage, dark garbage, topout. The ghost is made from it too.</li>
         <li>For other formats (jstris etc.), convert first with <code>you.have.fail/ed/at/tetrio/omniskin</code>.</li>
       </ul>
@@ -515,10 +565,21 @@
     </div>
     <div class="colorRow"><span>Type <small>(works with any skin)</small></span></div>
     <div class="gstyles" id="ghostStyles"><!-- buttons are created in popup.js --></div>
+    <div class="field" id="ghostAlphaBox">
+      <label for="ghostAlpha">Opacity of the colored types</label>
+      <div class="sliderRow">
+        <input type="range" id="ghostAlpha" min="10" max="100" step="5" value="50">
+        <output id="ghostAlphaOut">50%</output>
+      </div>
+    </div>
+    <div id="myGhostsBox" hidden>
+      <div class="colorRow"><span>Your ghosts <small>(click to use, × deletes)</small></span></div>
+      <div class="lib" id="myGhosts" style="margin-top: 6px;"></div>
+    </div>
     <details class="more">
       <summary>Details</summary>
-      <p><b>Our ghost</b>: an outlined, hatched ghost; colorless or in the falling piece's color. <b>The skin's piece</b>: the ghost is your skin's own piece, 50% transparent and in the piece's color (a blue piece gets a half-transparent blue ghost).</p>
-      <p>Colored ones are drawn at 50% regardless of TETR.IO's SHADOW VISIBILITY setting. On a white background (Board → Invert colors) a black ghost is easier to see.</p>
+      <p><b>Our ghost</b>: an outlined, hatched ghost; colorless or in the falling piece's color. <b>The skin's piece</b>: the ghost is your skin's own piece, see-through and in the piece's color (a blue piece gets a see-through blue ghost).</p>
+      <p>Colored ones use the opacity you pick here, not TETR.IO's SHADOW VISIBILITY setting. On a white background (Board → Invert colors) a black ghost is easier to see.</p>
     </details>
   </div>
 
@@ -530,6 +591,28 @@
     </div>
     <p class="lead" style="margin-top: 4px;">How garbage lines from opponents look. Applied on top of whichever skin you use.</p>
     <div class="gstyles" id="gbPresets"><!-- buttons are created in popup.js --></div>
+    <div class="colorRow" id="gbColors" hidden>
+      <span>Color</span>
+      <!-- color buttons are created in popup.js -->
+      <label class="customColor" title="Pick your own color">
+        <input type="color" id="gbCustom" value="#3a56b8"> Custom
+      </label>
+    </div>
+    <label class="switch" style="margin-top: 12px;"><input type="checkbox" id="fadeOn"> Color by height</label>
+    <div class="hint">Garbage changes color as it rises: from the bottom color to the top color.</div>
+    <div class="fadeBox" id="fadeBox" hidden>
+      <canvas id="fadePreview" width="160" height="320" aria-hidden="true"></canvas>
+      <div>
+        <div class="gstyles" id="fadePresets"><!-- buttons are created in popup.js --></div>
+        <div class="colorRow" id="fadeColors">
+          <label class="customColor"><input type="color" id="fadeTo"> Top</label>
+          <label class="customColor"><input type="color" id="fadeFrom"> Bottom</label>
+          <button class="btn quiet" id="fadeFlip">Reverse</button>
+        </div>
+        <label class="fadeRows">Row where the top color is reached: <b id="fadeRowsOut">16</b>
+          <input type="range" id="fadeRows" min="4" max="20" step="1" value="16"></label>
+      </div>
+    </div>
     <label class="drop" id="gbDrop" style="margin-top: 8px;">
       <strong>+ Upload your own garbage block</strong>
       A single block image (square works best). Click or drag and drop.
@@ -537,7 +620,8 @@
     </label>
     <details class="more">
       <summary>Details</summary>
-      <p><b>TETR.IO black / gray / red</b>: the texture of the game's own piece, in black, the game's normal garbage gray or deep red. <b>Black / gray / red from skin</b>: the same, made from the selected skin's piece (with no skin selected, the game's piece is used). These are generated when the game loads. Dark garbage (e.g. the garbage meter) is a darker version of the same block.</p>
+      <p><b>TETR.IO black / gray / red</b>: the texture of the game's own piece, in black, the game's normal garbage gray or deep red. <b>From skin</b>: the same, made from the selected skin's piece in the color you pick (with no skin selected, the game's piece is used). These are generated when the game loads. Dark garbage (e.g. the garbage meter) is a darker version of the same block.</p>
+      <p><b>Color by height</b>: the block you pick here keeps its texture, its color comes from the row it is in. It works with the skin's own garbage and with connected skins too, on every board you see. Unclearable (dark) garbage is a darker version of the same color.</p>
       <p>Garbage blocks don't change with connected skins. With Board → "Placed pieces" on, garbage looks like what you pick here if "Keep garbage lines in their own color" is checked.</p>
     </details>
   </div>
@@ -568,6 +652,36 @@
 
 <!-- ============================ BOARD ============================ -->
 <section data-tab="board">
+  <div class="group">
+    <h2>Design</h2>
+    <p class="lead">The HOLD and NEXT panels, the board's frame, its background and the grid in one style.</p>
+    <canvas id="themePreview" width="700" height="410" aria-hidden="true"></canvas>
+    <div class="presets" id="themes"><!-- cards are created in theme.js --></div>
+    <div id="themeOwn" hidden>
+      <div class="colorRow">
+        <span>Your colors</span>
+        <label class="customColor"><input type="color" id="themeTop"> Frame, top</label>
+        <label class="customColor"><input type="color" id="themeBottom"> Frame, bottom</label>
+        <label class="customColor"><input type="color" id="themeHead"> Title</label>
+        <label class="customColor"><input type="color" id="themeText"> Lettering</label>
+      </div>
+      <div class="row" style="margin-top: 8px;">
+        <button class="btn quiet" id="themePictureOff">Remove picture</button>
+      </div>
+    </div>
+    <label class="drop" id="themeDrop" style="margin-top: 8px;">
+      <strong>+ Upload your own design</strong>
+      Any picture goes behind the HOLD and NEXT titles. To draw the whole panels yourself, paint over the template and upload it.
+      <input type="file" id="themeFile" accept="image/*">
+    </label>
+    <div class="row" style="margin-top: 8px;"><button class="btn quiet" id="themeTemplate">Download the template</button></div>
+    <details class="more">
+      <summary>Details</summary>
+      <p>A design replaces the winter event's look too, including the snow on the stack. The grid of a design is used while "Grid style" below is on "Game"; the settings below (background color, black frame, inverted colors) are applied on top of it.</p>
+      <p>The template is a 512×512 picture with the NEXT panel above the HOLD panel, in TETR.IO's own layout (<code>queue.png</code>). Keep the size and the empty areas; the black part under the title is stretched to the height needed. In Quick Play only the colors of the frame and the background change.</p>
+    </details>
+  </div>
+
   <div class="group">
     <h2>Grid and background</h2>
     <p class="lead">The checker squares inside the board. The outer frame isn't affected.</p>
@@ -737,13 +851,32 @@
 <!-- ============================ GAME ============================ -->
 <section data-tab="game">
   <div class="group">
+    <div class="switchRow">
+      <label class="switch"><input type="checkbox" id="gameTrOn"> Translate TETR.IO</label>
+      <select id="gameTrLang" aria-label="Language of the game" data-noi18n></select>
+    </div>
+    <div class="hint">Shows the game's menus, settings and in-match labels in the language on the right. Applies right away, no reload needed.</div>
+    <details class="more">
+      <summary>Details</summary>
+      <p>An unofficial translation: only the text you see changes. Chat, player names, room names and the game's own warnings are left as they are, and text without a translation stays in English.</p>
+      <p>One exception: in a match, a player whose name is exactly a label (COMBO, WINNER) may in rare cases be shown translated.</p>
+      <p>Something still in English? Play a match with the translation on, then copy the list and send it with "Report a problem". The list stays on your computer until you send it; it can contain player names, so read it first.</p>
+      <button class="btn" type="button" id="trMissed">Copy untranslated texts</button>
+    </details>
+  </div>
+  <div class="group">
     <h2>End of game</h2>
-    <label class="switch"><input type="checkbox" id="skipEnd" checked> Skip end-of-game banners</label>
+    <label class="switch"><input type="checkbox" id="skipEnd"> Skip end-of-game banners</label>
     <div class="hint">The results screen opens without waiting for VICTORY, DEFEAT, WINNER!, FINISH and GAME OVER.</div>
     <details class="more">
       <summary>Details</summary>
       <p>Works in Tetra League, custom rooms, Quick Play, 40 Lines, Blitz and Custom. If you're logged in, 40 Lines, Blitz and Quick Play results wait until your score is saved on the server (usually under a second).</p>
     </details>
+  </div>
+  <div class="group">
+    <h2>Accidental reload</h2>
+    <label class="switch"><input type="checkbox" id="reloadGuard" checked> Ask before F5 reloads during a match</label>
+    <div class="hint">While you're playing, F5 and Ctrl+R only work when pressed twice within 3 seconds.</div>
   </div>
   <div class="group">
     <h2>Multiplayer screen</h2>
@@ -772,15 +905,6 @@
       <p>Exact divisors of the monitor rate give the smoothest result (90 and 60 for 180 Hz). On desktop, to go above 180, turn off VSYNC in TETR.IO's own CONFIG.</p>
     </details>
   </div>
-  <div class="group">
-    <h2>Ads</h2>
-    <label class="switch"><input type="checkbox" id="adblock"> Block ads</label>
-    <div class="hint">Cuts connections to TETR.IO's ad servers; the screen switches to the ad-free layout. Reload the game after changing.</div>
-    <details class="more">
-      <summary>Details</summary>
-      <p>Only works on tetr.io and doesn't touch other sites. TETR.IO is funded by ads; if you want to support it, getting Supporter removes ads officially.</p>
-    </details>
-  </div>
 </section>
 
 <!-- ============================ MORE ============================ -->
@@ -805,19 +929,31 @@
   <div class="group">
     <h2>Back up settings</h2>
     <p class="lead">All your settings (saved skins, backgrounds, sounds, board and game) in one file. Can also be moved between the browser add-on and TETR.IO Desktop.</p>
+    <div class="hint" style="margin: 0 0 10px;">Your music isn't included: the files are too large. Importing leaves the music you have here as it is.</div>
     <div class="row">
       <button class="btn" type="button" id="exportAll">Export</button>
       <button class="btn" type="button" id="importAll">Import</button>
+      <button class="btn quiet" type="button" id="importUndo" hidden>Undo last import</button>
     </div>
     <input type="file" id="importFile" accept=".json,application/json">
     <div class="confirmBox" id="importBox">
       <div id="importInfo"></div>
-      <div class="hint" style="margin-top: 4px;">Importing replaces your current settings with the ones in this file.</div>
+      <div class="hint" id="importNotes" style="margin-top: 4px; color: var(--pending);" hidden></div>
+      <div class="hint" style="margin-top: 4px;">Importing replaces your current settings with the ones in this file. You can undo it afterwards.</div>
       <div class="row" style="margin-top: 8px;">
         <button class="btn primary" type="button" id="importApply">Apply</button>
         <button class="btn quiet" type="button" id="importCancel">Cancel</button>
       </div>
     </div>
+  </div>
+  <div class="group">
+    <div class="row">
+      <h2 style="margin: 0;">What's working now</h2>
+      <span class="spacer"></span>
+      <button class="btn" type="button" id="statsShow">Check</button>
+    </div>
+    <div class="hint" id="statsNote">Asks the open game which features of the add-on are doing something. Nothing leaves your computer.</div>
+    <dl class="kv" id="statsList" aria-live="polite"></dl>
   </div>
   <div class="group">
     <h2>Log</h2>
@@ -834,12 +970,23 @@
     <label class="switch"><input type="checkbox" id="autoRepair" checked> Reinstall the add-on after TETR.IO updates</label>
     <div class="hint">TETR.IO deletes the add-on when it updates. With this on, the add-on is restored from its backup after the update and TETR.IO starts with it.</div>
     <label class="switch" style="margin-top: 10px;"><input type="checkbox" id="cursorFix" checked> Prevent cursor freeze in fullscreen</label>
-    <div class="hint">Keep this on if the cursor image gets stuck in fullscreen (the cursor moves invisibly and Alt+Tab fixes it). After changing, close and reopen TETR.IO.</div>
+    <div class="hint">Keep this on if the cursor image gets stuck in fullscreen (the cursor moves invisibly and Alt+Tab fixes it). It starts TETR.IO with <code>--disable-direct-composition</code>, which can add a little latency on some PCs. After changing, close and reopen TETR.IO.</div>
+    <label class="switch" style="margin-top: 10px;"><input type="checkbox" id="altTabFix" checked> No duplicate game windows in Alt+Tab</label>
+    <div class="hint">On Windows 11 a fullscreen TETR.IO can show up several times in Alt+Tab. This runs a small hidden PowerShell helper (<code>win-fix.ps1</code>) while the game is in fullscreen; it corrects the window's style. Turn it off if you don't need it.</div>
     <div class="row" style="margin-top: 12px;">
       <button class="btn" type="button" id="dkOpenLog">Log</button>
       <button class="btn" type="button" id="dkOpenData">Settings folder</button>
       <button class="btn" type="button" id="dkOpenInstall">TETR.IO folder</button>
     </div>
+  </div>
+  <div class="group">
+    <h2>About</h2>
+    <div class="row">
+      <a class="link" href="https://github.com/kaiserra067/tetrio-kit/releases" target="_blank" rel="noopener noreferrer">New version?</a>
+      <a class="link" href="https://github.com/kaiserra067/tetrio-kit/issues" target="_blank" rel="noopener noreferrer">Report a problem</a>
+    </div>
+    <div class="notice">Please don't report bugs to TETR.IO while this add-on is on. Turn it off with the switch at the top, reload the game and check if the problem is still there first.</div>
+    <div class="hint">Made by a player; not affiliated with or endorsed by TETR.IO or osk.</div>
   </div>
   <div class="group desktopOnly dangerZone">
     <h2>Uninstall add-on</h2>
@@ -852,16 +999,19 @@
     <button class="btn" id="exportDesktop" type="button">Save settings for desktop</button>
     <details class="more">
       <summary>What does this button do?</summary>
-      <p>Optional: saves your settings here to Downloads as <b>tetrio-kit-settings.json</b>. When TETR.IO Desktop starts, it uses whichever is newer: this file or what was saved with F9. You can also do this with "Export" + "Import" on desktop.</p>
+      <p>Optional: saves your settings here to Downloads as <b>tetrio-kit-settings.json</b>. When TETR.IO Desktop starts and finds a new one, it asks whether to use it; your old desktop settings are kept as <b>settings.backup.json</b>. You can also do this with "Export" + "Import" on desktop.</p>
     </details>
   </div>
 </section>
 </main>
 <script src="i18n-data.js"></script>
 <script src="i18n.js"></script>
+<script src="payload.js"></script>
+<script src="clean.js"></script>
 <script src="skinlib.js"></script>
 <script src="popup.js"></script>
 <script src="board.js"></script>
+<script src="theme.js"></script>
 <script src="sfx.js"></script>
 <script src="combogen.js"></script>
 <script src="music.js"></script>

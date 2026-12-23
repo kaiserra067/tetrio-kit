@@ -1,9 +1,9 @@
-// TETR.IO Kit — for TETR.IO Desktop.
+// RA Kit for TETR.IO — for TETR.IO Desktop.
 //
 // Install (in %LOCALAPPDATA%\Programs\tetrio-desktop\resources, with TETR.IO closed):
 //   1) rename app.asar -> tetrio.asar and app.asar.unpacked -> tetrio.asar.unpacked
 //   2) drag this "app" folder in there
-// To uninstall: F9 > Game > "Uninstall add-on" (or delete the app folder and rename the files back).
+// To uninstall: F9 > More > "Uninstall add-on" (or delete the app folder and rename the files back).
 //
 // When TETR.IO updates, the updater deletes this folder. We catch the update as it starts and, once it
 // finishes, restore the add-on from its own backup (%APPDATA%\tetrio-desktop\tetrio-skin\app-backup)
@@ -15,8 +15,8 @@
 //  - On every page load tskin-preload.js runs before the game's code (session preload).
 //  - It asks here for the settings and the add-on's code (tskin\inject.js — the same file as the browser extension).
 //  - Settings: the settings window opened with F9 in game (panel\ — the same as the extension's popup) saves
-//    them to %APPDATA%\tetrio-desktop\tetrio-skin\settings.json. A tetrio-kit-settings*.json saved to Downloads with
-//    "Save settings for desktop" in the Brave extension is read too — whichever is newer.
+//    them to %APPDATA%\tetrio-desktop\tetrio-skin\settings.json. If a newer tetrio-kit-settings*.json (made with
+//    "Save settings for desktop" in the browser add-on) is in Downloads, we ask once whether to use it.
 'use strict';
 const { app, ipcMain, session, BrowserWindow, dialog, shell } = require('electron');
 const fs = require('fs');
@@ -71,32 +71,51 @@ if (TETRIO_VERSION) {
   try { app.userAgentFallback = app.userAgentFallback.replace(/tetrio-desktop\/[\d.]+/i, 'tetrio-desktop/' + TETRIO_VERSION); } catch (_) { /* ignore */ }
 }
 
-// ---------------------------------------------------------------- ayarlar
-const findSettings = () => {
-  const found = [];
-  const add = (p) => { try { found.push({ p, t: fs.statSync(p).mtimeMs }); } catch (_) { /* none */ } };
-  add(STORE_FILE);
-  add(path.join(HERE, 'settings.json'));
-  add(path.join(HERE, 'ayarlar.json'));
-  let dl = null;
-  try { dl = app.getPath('downloads'); } catch (_) { dl = path.join(require('os').homedir(), 'Downloads'); }
-  try {
-    for (const f of fs.readdirSync(dl)) if (/^tetrio-(kit-settings|skin-ayarlar).*\.json$/i.test(f)) add(path.join(dl, f));
-  } catch (_) { /* none */ }
-  found.sort((a, b) => b.t - a.t);
-  return found[0] || null;
+// ---------------------------------------------------------------- settings
+const BROKEN_FILE = path.join(DATA_DIR, 'settings.broken.json'); // a settings.json that could not be read
+const OLD_FILE = path.join(DATA_DIR, 'settings.backup.json');    // the settings before the last import (or file from Downloads)
+const SEEN_FILE = path.join(DATA_DIR, 'downloads-seen.json');    // files from Downloads we already asked about
+const newest = (paths) => paths
+  .map((p) => { try { return { p, t: fs.statSync(p).mtimeMs }; } catch (_) { return null; } })
+  .filter(Boolean).sort((a, b) => b.t - a.t)[0] || null;
+const findSettings = () => newest([STORE_FILE, path.join(HERE, 'settings.json'), path.join(HERE, 'ayarlar.json')]);
+
+// { data, version } from an export file or a plain settings file; throws if it isn't valid JSON
+const parseFile = (p) => {
+  const raw = JSON.parse(fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, '')); // ignore a leading BOM
+  const data = raw && raw.app === 'tetrio-skin' && raw.data ? raw.data : raw;
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('not a settings file');
+  return { data, version: raw.version };
 };
 
+let settingsBroken = false;
 const readSettings = (file) => {
   if (!file) return {};
   try {
-    const raw = JSON.parse(fs.readFileSync(file.p, 'utf8').replace(/^\uFEFF/, '')); // ignore a leading BOM
-    const data = raw && raw.app === 'tetrio-skin' && raw.data ? raw.data : raw; // export format or plain settings
-    return data && typeof data === 'object' ? takeMusicOut(data) : {};
+    return takeMusicOut(parseFile(file.p).data);
   } catch (e) {
     log('could not read settings file:', file.p, e.message);
+    // The next save would overwrite it: keep a copy that can still be repaired by hand
+    if (!settingsBroken) {
+      settingsBroken = true;
+      try { fs.copyFileSync(file.p, BROKEN_FILE); log('unreadable settings kept as', BROKEN_FILE); } catch (_) { /* ignore */ }
+    }
     return {};
   }
+};
+
+// A settings file from the browser add-on in Downloads. Never used by itself: askDownload() asks first.
+const findDownload = () => {
+  let dl = null;
+  try { dl = app.getPath('downloads'); } catch (_) { dl = path.join(require('os').homedir(), 'Downloads'); }
+  let names = [];
+  try { names = fs.readdirSync(dl).filter((f) => /^tetrio-(kit-settings|skin-ayarlar).*\.json$/i.test(f)); } catch (_) { return null; }
+  const file = newest(names.map((f) => path.join(dl, f)));
+  if (!file) return null;
+  const own = findSettings();
+  if (own && own.t >= file.t) return null;
+  try { if (JSON.parse(fs.readFileSync(SEEN_FILE, 'utf8')).key === file.p + '|' + file.t) return null; } catch (_) { /* none */ }
+  return file;
 };
 
 // ---------------------------------------------------------------- music files
@@ -135,9 +154,15 @@ function takeMusicOut(store) {
 // cursor moves invisibly, clicks work, and Alt+Tab or a window on top fixes it.
 // With Chromium's DirectComposition turned off TETR.IO never enters that mode. Read at startup (panel:
 // More > Desktop > "Prevent cursor freeze in fullscreen"; TETR.IO must be restarted after changing it).
+// On a new install both Windows fixes stay off until the player has chosen (first-run screen in the panel); installs
+// from before that question keep them on. With a damaged settings file we don't know the answer: off, and ask again.
+const NEW_INSTALL = !findSettings();
 const STARTUP = (() => { try { return readSettings(findSettings()); } catch (_) { return {}; } })();
 setLogOn(logWanted(STARTUP));
-const CURSOR_FIX = !(STARTUP.desktop && STARTUP.desktop.cursorFix === false);
+if (NEW_INSTALL || settingsBroken) STARTUP.desktop = { cursorFix: false, altTabFix: false, asked: false };
+let desk = STARTUP.desktop || {}; // current "desktop" settings (kept up to date by the panel)
+let fixesAsked = desk.asked !== false;
+const CURSOR_FIX = desk.cursorFix !== false;
 if (CURSOR_FIX) app.commandLine.appendSwitch('disable-direct-composition');
 
 // ---------------------------------------------------------------- language (window and dialog texts)
@@ -152,9 +177,9 @@ const uiLang = () => {
   return LANGS.includes(p) ? p : 'en';
 };
 const TXT = {
-  app: ['TETR.IO Kit', 'TETR.IO Kit', 'TETR.IO Kit', 'TETR.IO Kit', 'TETR.IO Kit'],
-  panelTitle: ['TETR.IO Kit — Ayarlar', 'TETR.IO Kit — Settings', 'TETR.IO Kit — Einstellungen', 'TETR.IO Kit — Настройки', 'TETR.IO Kit — 设置'],
-  f9hint: ['TETR.IO Kit: ayarlar için F9', 'TETR.IO Kit: F9 for settings', 'TETR.IO Kit: F9 für Einstellungen', 'TETR.IO Kit: настройки — F9', 'TETR.IO Kit：按 F9 打开设置'],
+  app: ['RA Kit for TETR.IO', 'RA Kit for TETR.IO', 'RA Kit for TETR.IO', 'RA Kit for TETR.IO', 'RA Kit for TETR.IO'],
+  panelTitle: ['RA Kit for TETR.IO — Ayarlar', 'RA Kit for TETR.IO — Settings', 'RA Kit for TETR.IO — Einstellungen', 'RA Kit for TETR.IO — Настройки', 'RA Kit for TETR.IO — 设置'],
+  f9hint: ['RA Kit for TETR.IO: ayarlar için F9', 'RA Kit for TETR.IO: F9 for settings', 'RA Kit for TETR.IO: F9 für Einstellungen', 'RA Kit for TETR.IO: настройки — F9', 'RA Kit for TETR.IO：按 F9 打开设置'],
   ingame: ['Şu an maçtasın.', "You're in a match right now.", 'Du bist gerade in einem Match.', 'Ты сейчас в матче.', '你正在对局中。'],
   ingameDetail: ["Yenilersen maçtan düşersin (Tetra League'de ceza alabilirsin). Yine de yenilensin mi?",
     'Reloading drops you from the match (you may get a penalty in Tetra League). Reload anyway?',
@@ -170,6 +195,24 @@ const TXT = {
     'Einstellungsfenster nicht gefunden (resources\\app\\panel). Ziehe den Ordner app erneut hinein.',
     'Панель настроек не найдена (resources\\app\\panel). Перетащи папку app заново.',
     '找不到设置面板（resources\\app\\panel）。请重新拖入 app 文件夹。'],
+  dlTitle: ['İndirilenler klasöründe tarayıcıdan kaydedilmiş ayarlar var.', 'There are settings saved from the browser in your Downloads folder.',
+    'Im Download-Ordner liegen im Browser gespeicherte Einstellungen.', 'В папке загрузок есть настройки, сохранённые в браузере.', '下载文件夹中有从浏览器保存的设置。'],
+  dlDetail: ['{0} ({1})\n\nBuradaki ayarların yerine kullanılsın mı? Şimdiki ayarların settings.backup.json olarak saklanır; müziklerin yerinde kalır.',
+    '{0} ({1})\n\nUse them instead of the settings here? Your current settings are kept as settings.backup.json; your music stays.',
+    '{0} ({1})\n\nStatt der Einstellungen hier verwenden? Die jetzigen bleiben als settings.backup.json erhalten; deine Musik bleibt.',
+    '{0} ({1})\n\nИспользовать их вместо здешних? Текущие настройки сохранятся как settings.backup.json, музыка останется.',
+    '{0}（{1}）\n\n要用它替换这里的设置吗？当前设置会保存为 settings.backup.json，音乐保持不变。'],
+  dlUse: ['Kullan', 'Use them', 'Verwenden', 'Использовать', '使用'],
+  dlKeep: ['Şimdikiler kalsın', 'Keep mine', 'Meine behalten', 'Оставить мои', '保留当前设置'],
+  dlBad: ['Bu dosya okunamadı; ayarların değişmedi.', "This file couldn't be read; your settings were not changed.", 'Diese Datei konnte nicht gelesen werden; deine Einstellungen sind unverändert.',
+    'Файл не удалось прочитать; настройки не изменены.', '无法读取该文件，设置未更改。'],
+  broken: ['Ayar dosyan bozulmuş, okunamadı.', "Your settings file is damaged and couldn't be read.", 'Deine Einstellungsdatei ist beschädigt und konnte nicht gelesen werden.',
+    'Файл настроек повреждён, прочитать его не удалось.', '设置文件已损坏，无法读取。'],
+  brokenDetail: ['Eklenti varsayılan ayarlarla açıldı. Eski dosya silinmedi: settings.broken.json. Bir yedeğin varsa F9 > Diğer > İçe aktar ile geri yükleyebilirsin.',
+    'The add-on started with default settings. The old file is kept as settings.broken.json. If you have a backup, load it with F9 > More > Import.',
+    'Die Erweiterung startet mit Standardwerten. Die alte Datei bleibt als settings.broken.json erhalten. Eine Sicherung lädst du mit F9 > Mehr > Importieren.',
+    'Расширение запущено со стандартными настройками. Старый файл сохранён как settings.broken.json. Резервную копию можно загрузить: F9 > Ещё > Импорт.',
+    '扩展已使用默认设置启动。旧文件保留为 settings.broken.json。如有备份，可通过 F9 > 更多 > 导入 恢复。'],
   saved: ['Ayarlar kaydedildi.', 'Settings saved.', 'Einstellungen gespeichert.', 'Настройки сохранены.', '设置已保存。'],
   savedDetail: ['Değişiklikleri oyunda görmek için TETR.IO yenilensin mi? (Maçtaysan "Sonra"yı seç; bir sonraki açılışta da yüklenir.)',
     'Reload TETR.IO to see the changes in game? (If you\'re in a match, choose "Later"; they also load next time you start.)',
@@ -194,9 +237,9 @@ const TXT = {
 };
 // Japanese and Korean, appended in LANGS order
 const TXT_JA_KO = {
-  app: ['TETR.IO Kit', 'TETR.IO Kit'],
-  panelTitle: ['TETR.IO Kit — 設定', 'TETR.IO Kit — 설정'],
-  f9hint: ['TETR.IO Kit: 設定は F9', 'TETR.IO Kit: 설정은 F9'],
+  app: ['RA Kit for TETR.IO', 'RA Kit for TETR.IO'],
+  panelTitle: ['RA Kit for TETR.IO — 設定', 'RA Kit for TETR.IO — 설정'],
+  f9hint: ['RA Kit for TETR.IO: 設定は F9', 'RA Kit for TETR.IO: 설정은 F9'],
   ingame: ['いま試合中です。', '지금 경기 중입니다.'],
   ingameDetail: ['再読み込みすると試合から落ちます(Tetra League ではペナルティの可能性があります)。それでも再読み込みしますか?',
     '새로고침하면 경기에서 나가게 됩니다 (Tetra League에서는 페널티를 받을 수 있습니다). 그래도 새로고침할까요?'],
@@ -206,6 +249,15 @@ const TXT_JA_KO = {
   exportFilter: ['設定のバックアップ', '설정 백업'],
   panelMissing: ['設定パネルが見つかりません(resources\\app\\panel)。app フォルダをもう一度ドラッグしてください。',
     '설정 패널을 찾을 수 없습니다 (resources\\app\\panel). app 폴더를 다시 끌어 넣으세요.'],
+  dlTitle: ['ダウンロードフォルダにブラウザから保存した設定があります。', '다운로드 폴더에 브라우저에서 저장한 설정이 있습니다.'],
+  dlDetail: ['{0} ({1})\n\nここの設定の代わりに使いますか?現在の設定は settings.backup.json として残り、音楽はそのままです。',
+    '{0} ({1})\n\n여기 설정 대신 사용할까요? 지금 설정은 settings.backup.json으로 보관되고 음악은 그대로 남습니다.'],
+  dlUse: ['使う', '사용'],
+  dlKeep: ['今の設定のまま', '지금 설정 유지'],
+  dlBad: ['このファイルを読み込めませんでした。設定は変わっていません。', '이 파일을 읽을 수 없습니다. 설정은 바뀌지 않았습니다.'],
+  broken: ['設定ファイルが壊れていて読み込めませんでした。', '설정 파일이 손상되어 읽을 수 없습니다.'],
+  brokenDetail: ['アドオンは初期設定で起動しました。古いファイルは settings.broken.json として残っています。バックアップがあれば F9 > その他 > インポートで戻せます。',
+    '애드온이 기본 설정으로 시작했습니다. 이전 파일은 settings.broken.json으로 보관됩니다. 백업이 있으면 F9 > 더보기 > 가져오기로 불러오세요.'],
   saved: ['設定を保存しました。', '설정을 저장했습니다.'],
   savedDetail: ['変更をゲームに反映するため TETR.IO を再読み込みしますか?(試合中なら「後で」を選んでください。次回起動時にも読み込まれます。)',
     '변경 사항을 게임에서 보려면 TETR.IO를 새로고침할까요? (경기 중이라면 "나중에"를 고르세요. 다음 실행 때도 적용됩니다.)'],
@@ -223,24 +275,34 @@ for (const k of Object.keys(TXT)) TXT[k].push(...(TXT_JA_KO[k] || []));
 const T = (key) => { const r = TXT[key]; return r ? r[LANGS.indexOf(uiLang())] || r[0] : key; };
 
 let cache = null; // { key, value }
+let loadedSig = null;   // fingerprint of the settings the game runs with (payload.js sig)
+const payloadLib = require('./tskin/payload.js');
+const sigOf = (store) => payloadLib.sig(payloadLib.buildFrom(store || {}));
+const gameTrOf = (store) => (store.master === false ? null : store.gameTr || null);
 const boot = () => {
+  flushStore(); // changes made in the panel a moment ago
   const file = findSettings();
   const key = file ? file.p + '|' + file.t : '-';
   if (cache && cache.key === key) return cache.value;
 
   const store = readSettings(file);
   setLogOn(logWanted(store));
+  if (store.desktop) desk = store.desktop;
+  else if (!NEW_INSTALL && !settingsBroken) desk = {};
   langPref = store.lang || 'auto';
   if (file) log('settings loaded:', file.p);
   else log('no settings file, using defaults (press F9 in game to open settings)');
 
   let value;
   try {
-    const { buildFrom } = require('./tskin/payload.js');
+    const data = payloadLib.buildFrom(store);
+    const read = (f) => fs.readFileSync(path.join(HERE, 'tskin', f), 'utf8');
     value = {
-      inject: fs.readFileSync(path.join(HERE, 'tskin', 'inject.js'), 'utf8'),
-      payload: JSON.stringify(buildFrom(store)),
-      adblock: store.master !== false && !!(store.game && store.game.adblock), // off by default
+      inject: read('inject.js'),
+      gameLang: read('gamelang-data.js') + '\n' + read('gamelang.js'),
+      gameTr: gameTrOf(store),
+      payload: JSON.stringify(data),
+      sig: payloadLib.sig(data),
       version: VERSION,
       hint: T('f9hint')
     };
@@ -253,7 +315,18 @@ const boot = () => {
 };
 
 ipcMain.on('tskin:boot', (e) => {
-  try { e.returnValue = boot(); } catch (err) { log('error:', err.message); e.returnValue = null; }
+  let b = null;
+  try { b = boot(); } catch (err) { log('error:', err.message); }
+  e.returnValue = b;
+  if (!b) return;
+  // The game now runs with these settings: the panel's "reload needed" light goes out
+  loadedSig = b.sig;
+  if (panel && !panel.isDestroyed() && pstore) {
+    pstore.loadedSig = loadedSig;
+    pstore.needsReload = false;
+    panel.webContents.send('tskin:st-changed', { loadedSig: { newValue: loadedSig }, needsReload: { newValue: false } });
+    panel.webContents.send('tskin:msg', { type: 'tskin:loaded' });
+  }
 });
 ipcMain.on('tskin:log', (_e, msg) => log(String(msg)));
 
@@ -332,7 +405,7 @@ const fromPanel = (e) => panel && !panel.isDestroyed() && e.sender === panel.web
 const keyList = (keys) => (keys == null ? null : typeof keys === 'string' ? [keys] : Array.isArray(keys) ? keys : Object.keys(keys));
 
 ipcMain.on('tskin:panel-info', (e) => {
-  e.returnValue = fromPanel(e) ? { version: VERSION, addon: VERSION, tetrio: TETRIO_VERSION, electron: process.versions.electron, locale: sysLocale() } : null;
+  e.returnValue = fromPanel(e) ? { firstRun: !fixesAsked, version: VERSION, addon: VERSION, tetrio: TETRIO_VERSION, electron: process.versions.electron, locale: sysLocale() } : null;
 });
 ipcMain.handle('tskin:save-file', async (e, name, text) => {
   if (!fromPanel(e)) return null;
@@ -352,6 +425,15 @@ ipcMain.handle('tskin:open', async (e, what) => {
   if (what === 'data') { fs.mkdirSync(DATA_DIR, { recursive: true }); return shell.openPath(DATA_DIR); }
   if (what === 'install') return shell.openPath(process.resourcesPath);
 });
+// The panel's "importUndo" key (the settings from before the last import) is a file of its own, settings.backup.json:
+// in settings.json it would double what every small change has to write.
+const UNDO_KEY = 'importUndo';
+const undoRead = () => { try { return JSON.parse(fs.readFileSync(OLD_FILE, 'utf8')); } catch (_) { return null; } };
+const undoWrite = (v) => {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.writeFileSync(OLD_FILE + '.tmp', JSON.stringify(v));
+  fs.renameSync(OLD_FILE + '.tmp', OLD_FILE);
+};
 ipcMain.handle('tskin:st-get', (e, keys) => {
   if (!fromPanel(e)) return {};
   if (keys == null) return { ...pstore };
@@ -362,6 +444,9 @@ ipcMain.handle('tskin:st-get', (e, keys) => {
     if (m) {
       const b = musicRead(m[1]);
       if (b) out[k] = 'data:application/octet-stream;base64,' + b.toString('base64');
+    } else if (k === UNDO_KEY) {
+      const u = undoRead();
+      if (u) out[k] = u;
     } else if (k in pstore) {
       out[k] = pstore[k];
     }
@@ -374,6 +459,14 @@ const applyChanges = (e, fn) => {
   if (!Object.keys(changes).length) return;
   changedThisSession = true;
   if (changes.game) setLogOn(logWanted(pstore)); // "Keep a log" applies right away
+  if (changes.desktop) {
+    desk = pstore.desktop || {};
+    if (desk.asked !== false) fixesAsked = true;
+    applyAltTabFix();
+  }
+  if (changes.gameTr || changes.master) { // the game's language changes without a reload
+    for (const w of gameWindows()) w.webContents.send('tskin:gametr', gameTrOf(pstore));
+  }
   scheduleWrite();
   panel.webContents.send('tskin:st-changed', changes);
 };
@@ -385,6 +478,7 @@ ipcMain.handle('tskin:st-set', (e, items) => applyChanges(e, () => {
       try { if (musicWrite(m[1], v)) changes[k] = { newValue: '(file)' }; } catch (e) { log('could not save music file:', e.message); }
       continue;
     }
+    if (k === UNDO_KEY) { undoWrite(v); continue; } // an error here stops the import before anything is replaced
     changes[k] = { oldValue: pstore[k], newValue: v };
     pstore[k] = v;
   }
@@ -412,6 +506,17 @@ ipcMain.handle('tskin:reload', (e, id) => {
   const w = BrowserWindow.fromId(Number(id));
   if (!w || w === panel) return false;
   return reloadWindow(w, panel);
+});
+// Questions from the panel to the game page (chrome.tabs.sendMessage in panel-preload.js)
+ipcMain.handle('tskin:ask', async (e, id, msg) => {
+  const w = fromPanel(e) ? BrowserWindow.fromId(Number(id)) : null;
+  if (!w || !gameWindows().includes(w) || !msg || !['tskin:stats', 'tskin:trmiss'].includes(msg.type)) return null; // "in a match?" is asked by reloadWindow
+  try {
+    const text = await w.webContents.executeJavaScript(`(() => { let r = null; const f = (e) => { r = e.detail; };
+      document.addEventListener('${msg.type}', f); document.dispatchEvent(new CustomEvent('${msg.type}-get'));
+      document.removeEventListener('${msg.type}', f); return r; })()`);
+    return { [msg.type === 'tskin:stats' ? 'stats' : 'texts']: JSON.parse(text) };
+  } catch (_) { return null; }
 });
 // The game window asks for a music file (tskin-preload.js)
 ipcMain.handle('tskin:music-read', (e, id) => {
@@ -460,6 +565,11 @@ const openPanel = (parent) => {
     return;
   }
   pstore = readSettings(findSettings());
+  if (!fixesAsked) pstore.desktop = { ...STARTUP.desktop, ...pstore.desktop, asked: false };
+  if (loadedSig) {
+    pstore.loadedSig = loadedSig;
+    pstore.needsReload = sigOf(pstore) !== loadedSig;
+  }
   changedThisSession = false;
   // Last position/size (ignored if the screen changed and it wouldn't be visible)
   let saved = {};
@@ -503,7 +613,8 @@ const openPanel = (parent) => {
     if (/^https?:\/\//.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
-  panel.webContents.on('will-navigate', (e) => e.preventDefault());
+  // The panel never leaves its own page, but it may reload itself (after loading a backup)
+  panel.webContents.on('will-navigate', (e, url) => { if ((e.url || url) !== panel.webContents.getURL()) e.preventDefault(); });
   panel.webContents.on('before-input-event', (e, input) => {
     if (input.type === 'keyDown' && input.key === 'F9' && !input.isAutoRepeat) { e.preventDefault(); panel.close(); }
   });
@@ -521,7 +632,7 @@ const openPanel = (parent) => {
     pstore = null;
     focusGame();
     const wins = gameWindows();
-    if (!changedThisSession || !saved || !saved.needsReload || !wins.length) return;
+    if (!changedThisSession || !saved || !wins.length || sigOf(saved) === loadedSig) return;
     dialog.showMessageBox(wins[0], {
       type: 'question',
       title: T('app'),
@@ -533,12 +644,6 @@ const openPanel = (parent) => {
       noLink: true
     }).then(({ response }) => {
       if (response !== 0) return;
-      if (!panel) { // no changes waiting for a reload (the panel's "reload" button does the same)
-        pstore = saved;
-        pstore.needsReload = false;
-        writeStoreNow();
-        pstore = null;
-      }
       return reloadGame(wins[0]);
     }).catch(() => {});
   });
@@ -546,20 +651,67 @@ const openPanel = (parent) => {
   log('settings window opened');
 };
 
-// First run: if no language has been chosen, the settings window opens by itself once the game loads and asks for it first
-let langAsked = !!STARTUP.lang;
-const askLanguageOnce = (w) => {
-  if (langAsked || w === panel) return;
-  if (!/^https:\/\/tetr\.io\//.test(w.webContents.getURL())) return;
-  langAsked = true;
-  if (readSettings(findSettings()).lang) return;
-  log('first run: opening the settings window to choose a language');
-  setTimeout(() => { if (!w.isDestroyed()) openPanel(w); }, 2500);
+// ---------------------------------------------------------------- questions after the game has loaded (once per run)
+const fill = (text, ...v) => text.replace(/\{(\d)\}/g, (_m, n) => v[n]);
+
+// Newer settings from the browser add-on in Downloads: use them only if the player says so
+const askDownload = async (w) => {
+  const file = findDownload();
+  if (!file) return;
+  const { response } = await dialog.showMessageBox(w, {
+    type: 'question',
+    title: T('app'),
+    message: T('dlTitle'),
+    detail: fill(T('dlDetail'), path.basename(file.p), new Date(file.t).toLocaleString(uiLang())),
+    buttons: [T('dlUse'), T('dlKeep')],
+    defaultId: 1,
+    cancelId: 1,
+    noLink: true
+  });
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(SEEN_FILE, JSON.stringify({ key: file.p + '|' + file.t })); // never ask about this file again
+  } catch (_) { /* ignore */ }
+  if (response !== 0 || panel) return;
+  try {
+    // clean.js drops anything that isn't a known setting (a file must not point the add-on at another server)
+    const { data, dropped } = require('./panel/clean.js').clean(parseFile(file.p).data);
+    const old = readSettings(findSettings());
+    const kept = fs.existsSync(STORE_FILE);
+    if (kept) fs.copyFileSync(STORE_FILE, OLD_FILE);
+    // This computer's own things stay: music (never in these files) and the desktop options
+    for (const k of ['music', 'desktop']) if (old[k]) data[k] = old[k]; else delete data[k];
+    if (kept) data.importUndoAt = Date.now(); // "Undo last import" in the panel
+    if (!old.desktop && !fixesAsked) data.desktop = STARTUP.desktop; // new install: the two fixes are still to be asked
+    pstore = data;
+    writeStoreNow();
+    pstore = null;
+    log('settings taken from', file.p, dropped ? `(${dropped} invalid entries left out)` : '');
+    await reloadGame(w);
+  } catch (e) {
+    pstore = null;
+    log('could not use', file.p, e.message);
+    await dialog.showMessageBox(w, { type: 'warning', title: T('app'), message: T('dlBad'), detail: file.p, noLink: true });
+  }
+};
+
+let asked = false;
+const askOnce = async (w) => {
+  if (asked || w === panel || !/^https:\/\/tetr\.io\//.test(w.webContents.getURL())) return;
+  asked = true;
+  await new Promise((r) => setTimeout(r, 2500));
+  if (w.isDestroyed()) return;
+  if (settingsBroken) await dialog.showMessageBox(w, { type: 'warning', title: T('app'), message: T('broken'), detail: T('brokenDetail'), noLink: true });
+  if (!panel) await askDownload(w);
+  // First run: the settings window opens by itself and asks for the language, then for the two Windows fixes
+  if (w.isDestroyed() || panel || (readSettings(findSettings()).lang && fixesAsked)) return;
+  log('first run: opening the settings window');
+  openPanel(w);
 };
 
 // F9 in the game window → settings window
 app.on('browser-window-created', (_e, w) => {
-  w.webContents.on('did-finish-load', () => askLanguageOnce(w));
+  w.webContents.on('did-finish-load', () => { askOnce(w).catch((e) => log('error:', e.message)); });
   w.webContents.on('before-input-event', (ev, input) => {
     if (w === panel || input.type !== 'keyDown' || input.key !== 'F9' || input.isAutoRepeat) return;
     ev.preventDefault();
@@ -567,31 +719,6 @@ app.on('browser-window-created', (_e, w) => {
   });
 });
 app.on('before-quit', flushStore);
-
-// ---------------------------------------------------------------- ad blocking
-// Same list as the browser extension (tskin\adblock-rules.json): cancels requests to ad servers.
-// When the ad provider fails to load, the game hides the ad boxes itself. The game's settings are not touched.
-// On/off is read from the current setting on every request (after changing it in the panel a reload is enough).
-let adsBlocked = 0;
-const adblockOn = () => { const b = boot(); return !!(b && b.adblock); };
-const installAdblock = (ses) => {
-  let domains = [];
-  try {
-    const rules = JSON.parse(fs.readFileSync(path.join(HERE, 'tskin', 'adblock-rules.json'), 'utf8'));
-    domains = [...new Set(rules.flatMap((r) => (r.condition && r.condition.requestDomains) || []))];
-  } catch (e) {
-    log('could not read the ad list:', e.message);
-    return;
-  }
-  if (!domains.length) return;
-  const urls = domains.flatMap((d) => [`*://${d}/*`, `*://*.${d}/*`]);
-  ses.webRequest.onBeforeRequest({ urls }, (details, callback) => {
-    const on = adblockOn();
-    if (on && adsBlocked++ === 0) log('ad blocking is working (first blocked:', new URL(details.url).hostname + ')');
-    callback({ cancel: on });
-  });
-  log('ad blocking ready:', domains.length, 'domains, currently', adblockOn() ? 'on' : 'off');
-};
 
 // ---------------------------------------------------------------- page preload
 // Added before the real app's "ready" listener so it runs before the app opens its window.
@@ -604,8 +731,6 @@ app.on('ready', () => {
   } catch (e) {
     log('could not add the preload:', e.message);
   }
-  installAdblock(ses);
-  setTimeout(() => { if (adsBlocked) log('ad requests blocked (first 2 min):', adsBlocked); }, 120000);
 });
 
 // ---------------------------------------------------------------- restore after a TETR.IO update
@@ -802,6 +927,7 @@ app.on('ready', () => setTimeout(backupSelf, 8000));
 // Electron can't change a window style, so a small hidden PowerShell helper does it: started once, it gets window
 // handles on stdin and only touches windows whose caption style is missing. The script is written at startup
 // (%APPDATA%\tetrio-desktop\tetrio-skin\win-fix.ps1); the add-on ships no ready-made script.
+// Optional: More > Desktop > "No duplicate game windows in Alt+Tab" (desk.altTabFix).
 const WIN_FIX_FILE = path.join(DATA_DIR, 'win-fix.ps1');
 const WIN_FIX_PS = [
   '$ErrorActionPreference = "SilentlyContinue"',
@@ -882,7 +1008,7 @@ const winHandle = (w) => {
 
 const fixFullscreenStyle = (w) => {
   try {
-    if (process.platform !== 'win32' || !w || w.isDestroyed() || !w.isFullScreen()) return;
+    if (process.platform !== 'win32' || desk.altTabFix === false || w === panel || !w || w.isDestroyed() || !w.isFullScreen()) return;
     const p = winFixProc();
     if (!p) return;
     p.stdin.write(winHandle(w) + '\n');
@@ -897,6 +1023,16 @@ const unmarkFullscreen = (w) => {
     winFix.stdin.write('-' + winHandle(w) + '\n');
   } catch (_) { /* ignore */ }
 };
+
+// "No duplicate game windows in Alt+Tab" was switched in the panel: start with the open windows, or stop the helper
+function applyAltTabFix() {
+  if (desk.altTabFix !== false) { gameWindows().forEach(fixFullscreenStyle); return; }
+  if (!winFix) return;
+  const p = winFix;
+  gameWindows().forEach(unmarkFullscreen);
+  winFix = null;
+  try { p.stdin.end(); } catch (_) { /* ignore */ }
+}
 
 app.on('browser-window-created', (_e, w) => {
   if (process.platform !== 'win32') return;

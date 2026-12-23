@@ -33,22 +33,30 @@ const VIVID_PALETTE = ['E0525C', 'E8893C', 'E8C547', '6CC34F', '45C3D9', '4E6FD6
 const NEON_PALETTE = ['FF3D6E', 'FF8A1F', 'FFE51F', '3DFF7A', '1FE4FF', '4D7BFF', 'C447FF', '9AA0B4', '8A90A4', '61667A'];
 const RETRO_PALETTE = ['D8302F', 'F08A1C', 'F2CE1E', '39B54A', '2DB7E8', '2A5CD6', '9B3FD1', '808080', '6A6A6A', '4A4A4A'];
 const PASTEL_PALETTE = ['F2A0A6', 'F5C197', 'F2E29B', 'B3E0A2', 'A3D8E6', 'A8B7EE', 'CCAEE8', 'B9BCC6', '9DA1AB', '7E828C'];
+// Seven colors that stay apart with red, green and blue color blindness (computed with the Machado 2009 model)
+const COLORBLIND_PALETTE = ['B81534', 'E97E51', 'FFFF3C', '9FF4C9', '049792', '5152B2', 'DFA6FF', '8A8F9C', '6B6F7A', '45484F'];
 const STYLED = [
   ['cam', 'Glass', 'Shiny, like glass', VIVID_PALETTE],
   ['neon', 'Neon', 'Dark block, glowing edge', NEON_PALETTE],
   ['piksel', 'Pixel', '8-bit, retro', RETRO_PALETTE],
   ['seker', 'Candy', 'Rounded, like jelly', VIVID_PALETTE],
   ['metal', 'Metal', 'Brushed metal', VIVID_PALETTE],
-  ['pastel', 'Pastel', 'Soft tones', PASTEL_PALETTE]
+  ['pastel', 'Pastel', 'Soft tones', PASTEL_PALETTE],
+  ['gloss', 'Arcade Gloss', 'Beveled, strong shine', VIVID_PALETTE],
+  ['bit16', '16-bit', 'Pixel shading, sharp edges', RETRO_PALETTE],
+  ['pixeljelly', 'Pixel Jelly', 'Round pixels, wet shine', VIVID_PALETTE],
+  ['colorblind', 'Color-blind friendly', 'Colors that stay apart', COLORBLIND_PALETTE]
 ];
 for (const [id, name, desc, pal] of STYLED) {
-  PRESETS[id] = { name, minos: () => SkinLib.styledSheet(id, pal) };
+  // Styles with their own drawing (skinlib.js CELL_STYLES); the others are flat blocks with a thin edge
+  const make = (onlyHd) => (SkinLib.CELL_STYLES[id] ? SkinLib.styledSheet(id, pal, onlyHd) : SkinLib.flatSheet(pal, 2));
+  PRESETS[id] = { name, minos: () => make(false) };
   const b = document.createElement('button');
   b.className = 'preset';
   b.dataset.preset = id;
   const th = document.createElement('span');
   th.className = 'thumb';
-  th.style.backgroundImage = `url(${SkinLib.styledSheet(id, pal, true).hd})`;
+  th.style.backgroundImage = `url(${make(true).hd})`;
   const nm = document.createElement('b');
   nm.textContent = name;
   const sm = document.createElement('small');
@@ -71,7 +79,14 @@ const COMMUNITY = [
   ['cracked', 'cracked', 'Cracked', 'Glowing cracks', 'Color Optimist', 'CC0', OGA + 'content/break-some-blocks'],
   ['classic-shine', 'classic-shine', 'Classic Shine', 'Bright, beveled', 'Color Optimist', 'CC0', OGA + 'content/break-some-blocks'],
   ['symbols', 'symbols', 'Symbols', 'A shape on every piece', 'Iwan Gabovitch', 'CC0', OGA + 'content/colorful-bricks'],
-  ['pixel-arcade', 'pixel-arcade', 'Pixel Arcade', '16-bit, shiny edges', 'Buch', 'CC0', OGA + 'content/arcade-pack']
+  ['pixel-arcade', 'pixel-arcade', 'Pixel Arcade', '16-bit, shiny edges', 'Buch', 'CC0', OGA + 'content/arcade-pack'],
+  ['pixel-ruby', 'pixel-ruby', 'Pixel Ruby', 'Cut gem, pixel shine', 'Kutejnikov', 'CC0', OGA + 'content/metal-blocks-and-misc-elements'],
+  ['pixel-plate', 'pixel-plate', 'Pixel Plate', 'Shiny metal plate', 'Kutejnikov', 'CC0', OGA + 'content/metal-blocks-and-misc-elements'],
+  ['arcade-gem', 'arcade-gem', 'Arcade Gem', '8-bit, shiny stripes', 'R3tr0BoiDX', 'CC0', OGA + 'content/nes-gems'],
+  ['puzzle-panel', 'puzzle-panel', 'Puzzle Panel', 'Pixel, soft corners', 'Haley Halcyon', 'CC0', OGA + 'content/color-match-puzzle-rainbow-panels'],
+  ['crystal', 'crystal', 'Crystal', 'Bright, faceted', 'Matriax', 'CC0', OGA + 'content/match-3-tiles'],
+  ['gloss-button', 'gloss-button', 'Gloss Button', 'Two tones, clean', 'Kenney', 'CC0', OGA + 'content/ui-pack'],
+  ['soft-fold', 'soft-fold', 'Soft Fold', 'Round, soft shadow', 'PunyGames', 'CC0', OGA + 'content/puzzle-tiles']
 ];
 // [id (kept for saved settings), file name, name, description, author, license, source]
 for (const [id, fname, name, desc, author, license, url] of COMMUNITY) {
@@ -129,14 +144,14 @@ async function setMonoColor(hex) {
 // Ghost color (for built-in skins). '' = the ghost's own color (white), '#rrggbb' = one color.
 // Ghost type (works with every skin, even with no skin selected):
 //   'ours'    = our ghost (frame + hatching), colorless
-//   'piece'   = our ghost, in the falling piece's color, 50% transparent
-//   'tp-skin' = the piece of the skin you use, in the falling piece's color, 50% transparent
+//   'piece'   = our ghost, in the falling piece's color, transparent (ghostAlpha)
+//   'tp-skin' = the piece of the skin you use, in the falling piece's color, transparent (ghostAlpha)
 // The old tp-tetrio / tp-sade / tp-duz choices count as tp-skin.
 const GHOST_COLORS = [['', 'Default (white)'], ['#000000', 'Black'], ['#3a3d45', 'Dark gray'], ['#4a6fc7', 'Blue'], ['#d9545b', 'Red']];
 const GHOST_STYLES = [
   ['ours', 'Our ghost', 'colorless'],
   ['piece', 'Our ghost', 'in the piece\'s color'],
-  ['tp-skin', 'The skin\'s piece', '50% transparent, colored']
+  ['tp-skin', 'The skin\'s piece', 'transparent, colored']
 ];
 const isGhostStyle = (v) => GHOST_STYLES.some(([id]) => id === v);
 const normGhost = (g) => (typeof g === 'string' && g.startsWith('tp-') ? 'tp-skin' : g);
@@ -207,7 +222,22 @@ function markGhostSwatch() {
   ghostRow.querySelectorAll('.swatch').forEach((b) => b.classList.toggle('active', b.dataset.color === ghostColor));
   ghostStylesBox.querySelectorAll('.gstyle').forEach((b) => b.classList.toggle('active', b.dataset.color === ghostColor));
   if (/^#[0-9a-f]{6}$/.test(ghostColor)) $('ghostCustom').value = ghostColor;
+  const own = ghostColor === 'piece' || ghostColor === 'tp-skin'; // only these two are drawn with our opacity
+  $('ghostAlpha').disabled = !own;
+  $('ghostAlphaBox').style.opacity = own ? '' : '.5';
 }
+
+// Opacity of the colored ghosts
+const renderGhostAlpha = (v) => {
+  $('ghostAlpha').value = String(Math.round((typeof v === 'number' ? v : 0.5) * 100));
+  $('ghostAlphaOut').textContent = $('ghostAlpha').value + '%';
+};
+$('ghostAlpha').addEventListener('input', () => { $('ghostAlphaOut').textContent = $('ghostAlpha').value + '%'; });
+$('ghostAlpha').addEventListener('change', async () => {
+  await chrome.storage.local.set({ ghostAlpha: Number($('ghostAlpha').value) / 100 });
+  setMsg(`Ghost opacity set to ${$('ghostAlpha').value}%. Reload the TETR.IO tab.`, 'ok');
+});
+chrome.storage.local.get('ghostAlpha').then(({ ghostAlpha }) => renderGhostAlpha(ghostAlpha));
 
 // Our ghost, white and ready for the game (128/256). Stored when a ghost type is picked; the add-on uses it
 // as the ghost even with no skin selected.
@@ -223,6 +253,22 @@ const ghostStyleLabel = (id) => {
   return s ? `${s[1]} (${s[2]})` : id;
 };
 
+// A ghost picked under "Your ghosts" (ghostPick = its id) stays when the skin changes, until another ghost type or
+// color is picked. type: the skin's layout; a ghost with another layout wouldn't show, so the skin's own is used then.
+async function pickedGhost(type) {
+  const { ghostPick, myGhosts = [] } = await chrome.storage.local.get(['ghostPick', 'myGhosts']);
+  const g = ghostPick && !isGhostStyle(ghostColor) ? myGhosts.find((x) => x.id === ghostPick) : null;
+  return g && (!type || g.ghost.type === type) ? g : null;
+}
+// "skin" value with only a ghost: the game's own blocks
+const ghostOnlySkin = (g) => ({ name: g.name, format: '', minos: null, ghost: g.ghost, ghostLib: g.id, preset: null, enabled: true, savedAt: Date.now() });
+// Back to the game's blocks; a picked ghost stays
+async function useDefaultSkin() {
+  const g = await pickedGhost();
+  if (g) await chrome.storage.local.set({ skin: ghostOnlySkin(g) });
+  else await chrome.storage.local.remove('skin');
+}
+
 async function setGhostColor(hex) {
   ghostColor = (hex || '').toLowerCase();
   const patch = { ghostColor };
@@ -235,8 +281,15 @@ async function setGhostColor(hex) {
     }
   }
   await chrome.storage.local.set(patch);
+  await chrome.storage.local.remove('ghostPick');
   markGhostSwatch();
-  const { skin } = await chrome.storage.local.get('skin');
+  const { skin, mySkins = [] } = await chrome.storage.local.get(['skin', 'mySkins']);
+  if (skin && !skin.preset && skin.ghostLib && !isGhostStyle(ghostColor)) { // give up the picked ghost: the skin's own again
+    const own = mySkins.find((s) => s.id === skin.libId);
+    if (skin.minos) await chrome.storage.local.set({ skin: { ...skin, ghost: (own && own.ghost) || null, ghostLib: null } });
+    else await chrome.storage.local.remove('skin');
+    renderStatus();
+  }
   if (skin && skin.preset && PRESETS[skin.preset]) {
     await applyPreset(skin.preset); // rebuild the selected built-in skin with the new ghost color
   } else if (isGhostStyle(ghostColor)) {
@@ -276,7 +329,7 @@ function clearDraft() {
 
 async function applyPreset(id) {
   if (id === 'default') {
-    await chrome.storage.local.remove('skin');
+    await useDefaultSkin();
     clearDraft();
     setMsg('Default TETR.IO skin selected. Reload the TETR.IO tab.', 'ok');
     renderStatus();
@@ -297,21 +350,23 @@ async function applyPreset(id) {
     const g = await SkinLib.process(await load(GHOST), 'ghost', 'tetrio');
     // With colored ghosts the ghost must stay white: the game tints it by multiplying white with the piece color
     if (/^#[0-9a-f]{6}$/.test(ghostColor)) g.ghost = await SkinLib.recolorGhostSheet(g.ghost, ghostColor);
+    const picked = await pickedGhost('tetrio');
     const skin = {
       name: id === 'mono' ? `Mono (${colorName(monoColor)})` : p.name,
       preset: id,
       format: 'Built-in skin',
       minos,
-      ghost: g.ghost,
+      ghost: picked ? picked.ghost : g.ghost,
+      ghostLib: picked ? picked.id : null,
       enabled: true,
       savedAt: Date.now()
     };
     await chrome.storage.local.set({ skin });
     clearDraft();
-    const gLabel = isGhostStyle(ghostColor)
+    const gLabel = picked ? picked.name : isGhostStyle(ghostColor)
       ? ghostStyleLabel(ghostColor)
       : (GHOST_COLORS.find(([h]) => h === ghostColor) || [0, ghostColor])[1];
-    setMsg(ghostColor
+    setMsg(picked || ghostColor
       ? `"${skin.name}" (ghost: ${gLabel}) selected. Reload the TETR.IO tab.`
       : `"${skin.name}" selected. Reload the TETR.IO tab.`, 'ok');
   } catch (e) {
@@ -338,7 +393,9 @@ function setMsg(text, kind = '') {
 
 // ---- "Reload needed" indicator ----
 // When a setting that affects the game is saved, the reload button at the top turns amber.
-const GAME_KEYS = new Set(['master', 'skin', 'bg', 'board', 'sfx', 'game', 'garbage', 'music']);
+// The game page stores a fingerprint of the settings it was loaded with (loadedSig, bridge.js / main.js); if the
+// current settings give the same one, nothing is waiting (e.g. a setting was turned on and off again).
+const GAME_KEYS = new Set(['master', 'skin', 'bg', 'board', 'sfx', 'game', 'garbage', 'theme', 'music', 'ghostColor', 'ghostOurs', 'ghostAlpha']);
 function setPending(on) {
   const b = $('reload');
   b.classList.toggle('pending', !!on);
@@ -350,11 +407,57 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local') return;
   if (changes.skin && typeof renderGarbage === 'function') renderGarbage(); // "From skin" previews
   if (Object.keys(changes).some((k) => GAME_KEYS.has(k) || k.startsWith('sfxf_') || k.startsWith('musf_'))) {
-    setPending(true);
-    chrome.storage.local.set({ needsReload: true });
+    checkPendingSoon();
+  } else if (changes.loadedSig) {
+    checkPendingSoon();
   }
 });
+const currentSig = async () => TSkinPayload.sig(await TSkinPayload.build((keys) => chrome.storage.local.get(keys)));
+let pendingTimer = 0;
+function checkPendingSoon() {
+  clearTimeout(pendingTimer);
+  pendingTimer = setTimeout(async () => {
+    const { loadedSig, needsReload } = await chrome.storage.local.get(['loadedSig', 'needsReload']);
+    const on = loadedSig !== await currentSig();
+    setPending(on);
+    if (!!needsReload !== on) await chrome.storage.local.set({ needsReload: on });
+  }, 150);
+}
 chrome.storage.local.get('needsReload').then(({ needsReload }) => setPending(!!needsReload));
+
+// ---- Two panels open at once (popup + large window) ----
+// Each tab keeps its settings in memory. When another panel saves, take its version over, otherwise the next save
+// here would undo it. follow(key, adopt): adopt(newValue) is called only for changes made elsewhere.
+// Key order isn't kept by chrome.storage, so values are compared with sorted keys.
+const stable = (v) => JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x)
+  ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, x[k]])) : x));
+const ownWrites = new Map(); // key -> values saved by this panel whose change event hasn't arrived yet
+window.PanelSync = {
+  // Call right before saving
+  mine(key, value) {
+    const list = ownWrites.get(key) || [];
+    list.push(stable(value));
+    ownWrites.set(key, list.slice(-20));
+  },
+  follow(key, adopt) {
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== 'local' || !changes[key]) return;
+      const list = ownWrites.get(key) || [];
+      const at = list.indexOf(stable(changes[key].newValue));
+      if (at >= 0) { list.splice(0, at + 1); return; }
+      adopt(changes[key].newValue);
+    });
+  }
+};
+PanelSync.follow('ghostColor', (v) => { ghostColor = typeof v === 'string' ? normGhost(v) : ''; markGhostSwatch(); });
+PanelSync.follow('ghostAlpha', renderGhostAlpha);
+PanelSync.follow('monoColor', (v) => { if (v) { monoColor = v; markMonoSwatch(); refreshThumbs(); } });
+for (const k of ['skin', 'mySkins', 'myGhosts']) PanelSync.follow(k, () => renderStatusSoon());
+for (const k of ['bg', 'myBgs']) PanelSync.follow(k, () => renderBgSoon());
+PanelSync.follow('garbage', () => renderGarbage());
+let statusTimer = 0, bgTimer = 0;
+function renderStatusSoon() { clearTimeout(statusTimer); statusTimer = setTimeout(renderStatus, 50); }
+function renderBgSoon() { clearTimeout(bgTimer); bgTimer = setTimeout(renderBg, 50); }
 
 function drawPreview(canvasId, dataUrl, type) {
   const c = $(canvasId);
@@ -399,7 +502,7 @@ async function renderStatus() {
   th.classList.toggle('off', !!skin && !on);
   $('enabled').checked = skin ? skin.enabled !== false : true;
   $('enabled').disabled = !skin;
-  const active = !skin ? 'default' : (skin.preset || '');
+  const active = !skin || (!skin.minos && !skin.preset) ? 'default' : (skin.preset || ''); // only a ghost: the game's own blocks
   document.querySelectorAll('.preset').forEach((b) => {
     b.classList.toggle('active', b.dataset.preset === active);
   });
@@ -414,13 +517,22 @@ async function renderStatus() {
     $('statusSub').textContent = parts.filter(Boolean).join(' · ');
   }
   renderSkinLib();
+  renderGhostLib();
 }
 
-async function handleFile(file, kind) {
+const TYPE_SELECT = { minos: 'minoType', ghost: 'ghostType' };
+const draftFiles = { minos: null, ghost: null };
+
+// type: 'tetrio' | 'connected' when picked by hand under the preview; otherwise detected
+async function handleFile(file, kind, type) {
   if (!file) return;
   setMsg('Processing…');
   try {
-    const res = await SkinLib.process(file, kind);
+    const res = await SkinLib.process(file, kind, type);
+    draftFiles[kind] = file;
+    const sel = $(TYPE_SELECT[kind]);
+    sel.value = res[kind].type;
+    sel.parentElement.hidden = !res.square; // the old strip has only one layout
     if (kind === 'minos') {
       draft.minos = res.minos;
       draft.name = file.name.replace(/\.[^.]+$/, '');
@@ -445,7 +557,8 @@ async function handleFile(file, kind) {
     const warn = draft.minos && draft.ghost && draft.minos.type !== draft.ghost.type
       ? ' Note: block and ghost are different types; the ghost may not show in game.'
       : '';
-    setMsg('Ready. Now press "Save skin".' + warn, 'ok');
+    if (res.small) setMsg(`This image is very small (${res.width}×${res.height}); it will look blurry in game. 256 px or more is best.`, 'err');
+    else setMsg('Ready. Now press "Save skin".' + warn, 'ok');
   } catch (e) {
     setMsg(e.message || String(e), 'err');
   }
@@ -469,6 +582,9 @@ function wireDrop(labelId, inputId, kind) {
 
 wireDrop('minoDrop', 'minoFile', 'minos');
 wireDrop('ghostDrop', 'ghostFile', 'ghost');
+for (const kind of ['minos', 'ghost']) {
+  $(TYPE_SELECT[kind]).addEventListener('change', (e) => handleFile(draftFiles[kind], kind, e.target.value));
+}
 
 // ---- Library: saved skins (mySkins) and backgrounds (myBgs) ----
 // Every uploaded skin / background is kept here; the selected one is also in the "skin" / "bg" key
@@ -560,11 +676,74 @@ async function renderSkinLib() {
   }
 }
 
+// ---- Ghost library (myGhosts): ghosts uploaded on their own ----
+async function addGhostToLib(name, ghost) {
+  const { myGhosts = [] } = await chrome.storage.local.get('myGhosts');
+  const hit = myGhosts.find((g) => g.ghost.hd === ghost.hd);
+  if (hit) return hit.id;
+  const item = { id: newId(), name: name || 'Ghost', ghost, savedAt: Date.now() };
+  await chrome.storage.local.set({ myGhosts: [item, ...myGhosts] });
+  return item.id;
+}
+
+async function renderGhostLib() {
+  const { myGhosts = [], skin } = await chrome.storage.local.get(['myGhosts', 'skin']);
+  const box = $('myGhosts');
+  box.textContent = '';
+  $('myGhostsBox').hidden = !myGhosts.length;
+  for (const g of myGhosts) {
+    const wrap = document.createElement('div');
+    wrap.className = 'libItem';
+    const b = document.createElement('button');
+    b.className = 'preset';
+    b.type = 'button';
+    b.classList.toggle('active', !!skin && !!skin.ghost && skin.ghost.hd === g.ghost.hd && !isGhostStyle(ghostColor));
+    const th = document.createElement('span');
+    th.className = 'thumb ghostThumb' + (g.ghost.type === 'connected' ? ' conn' : '');
+    th.style.backgroundImage = `url(${g.ghost.hd})`;
+    const nm = document.createElement('b');
+    nm.textContent = g.name;
+    nm.title = g.name;
+    b.append(th, nm);
+    b.addEventListener('click', () => useLibGhost(g.id));
+    wrap.append(b, delButton(async () => {
+      const { myGhosts: cur = [] } = await chrome.storage.local.get('myGhosts');
+      await chrome.storage.local.set({ myGhosts: cur.filter((x) => x.id !== g.id) });
+      const { ghostPick } = await chrome.storage.local.get('ghostPick');
+      if (ghostPick === g.id) await chrome.storage.local.remove('ghostPick');
+      setMsg(`"${g.name}" deleted.`, 'ok');
+      renderGhostLib();
+    }));
+    box.appendChild(wrap);
+  }
+}
+
+// Puts a saved ghost on the skin in use (any skin, also a built-in one or none)
+async function useLibGhost(id) {
+  const { myGhosts = [], skin } = await chrome.storage.local.get(['myGhosts', 'skin']);
+  const g = myGhosts.find((x) => x.id === id);
+  if (!g) return;
+  const next = skin && (skin.minos || skin.preset) ? { ...skin, ghost: g.ghost, ghostLib: g.id } : ghostOnlySkin(g);
+  const patch = { skin: next, ghostPick: g.id };
+  // "Our ghost" / "the skin's piece" would cover it: back to the normal ghost
+  if (isGhostStyle(ghostColor)) { ghostColor = ''; patch.ghostColor = ''; }
+  await chrome.storage.local.set(patch);
+  markGhostSwatch();
+  const warn = next.minos && next.minos.type !== g.ghost.type
+    ? ' Note: block and ghost are different types; the ghost may not show in game.' : '';
+  setMsg(`Ghost: ${g.name}. Reload the TETR.IO tab.${warn}`, 'ok');
+  renderStatus();
+}
+
 async function useLibSkin(id) {
   const { mySkins = [] } = await chrome.storage.local.get('mySkins');
   const s = mySkins.find((x) => x.id === id);
   if (!s) return;
-  const skin = { name: s.name, format: s.format, minos: s.minos, ghost: s.ghost || null, preset: null, libId: s.id, enabled: true, savedAt: Date.now() };
+  const picked = s.ghost ? null : await pickedGhost(s.minos.type); // a skin saved with its own ghost keeps that one
+  const skin = {
+    name: s.name, format: s.format, minos: s.minos, ghost: s.ghost || (picked && picked.ghost) || null, ghostLib: picked ? picked.id : null,
+    preset: null, libId: s.id, enabled: true, savedAt: Date.now()
+  };
   await chrome.storage.local.set({ skin });
   clearDraft();
   setMsg(`"${s.name}" selected. Reload the TETR.IO tab.`, 'ok');
@@ -576,7 +755,7 @@ async function deleteLibSkin(id) {
   const s = mySkins.find((x) => x.id === id);
   await chrome.storage.local.set({ mySkins: mySkins.filter((x) => x.id !== id) });
   if (skin && !skin.preset && skin.libId === id) {
-    await chrome.storage.local.remove('skin'); // the skin in use was deleted: back to default
+    await useDefaultSkin(); // the skin in use was deleted: back to default
     setMsg(`"${s ? s.name : 'Skin'}" deleted, switched back to the default skin. Reload the TETR.IO tab.`, 'ok');
   } else {
     setMsg(`"${s ? s.name : 'Skin'}" deleted.`, 'ok');
@@ -651,6 +830,24 @@ async function migrateLib() {
 }
 
 $('save').addEventListener('click', async () => {
+  if (!draft.minos && draft.ghost) { // only a ghost: goes to its own list and onto the skin in use
+    try {
+      const file = draftFiles.ghost;
+      const id = await addGhostToLib(file ? file.name.replace(/\.[^.]+$/, '') : '', draft.ghost);
+      const ghost = draft.ghost;
+      clearDraft();
+      await useLibGhost(id);
+      // On one of your saved skins: keep it with that skin too
+      const { skin, mySkins = [] } = await chrome.storage.local.get(['skin', 'mySkins']);
+      if (skin && !skin.preset && skin.libId) {
+        await chrome.storage.local.set({ mySkins: mySkins.map((s) => (s.id === skin.libId ? { ...s, ghost } : s)) });
+        renderSkinLib();
+      }
+    } catch (e) {
+      setMsg('Couldn\'t save: ' + (e.message || e), 'err');
+    }
+    return;
+  }
   const { skin: old } = await chrome.storage.local.get('skin');
   const skin = {
     name: draft.minos ? draft.name : (old && old.name) || 'Custom ghost',
@@ -662,14 +859,8 @@ $('save').addEventListener('click', async () => {
     savedAt: Date.now()
   };
   try {
-    if (draft.minos) {
-      skin.libId = await addSkinToLib(skin);
-    } else if (old && !old.preset && old.libId) {
-      // Only a ghost was added to a saved skin: update the library entry too
-      skin.libId = old.libId;
-      const { mySkins = [] } = await chrome.storage.local.get('mySkins');
-      await chrome.storage.local.set({ mySkins: mySkins.map((s) => (s.id === skin.libId ? { ...s, ghost: skin.ghost } : s)) });
-    }
+    if (draft.minos) skin.libId = await addSkinToLib(skin);
+    if (draft.ghostFromUser && draft.ghost) await addGhostToLib(draft.name, draft.ghost);
     await chrome.storage.local.set({ skin });
     clearDraft();
     setMsg(skin.libId ? 'Saved and added to "Your skins". Reload the TETR.IO tab.' : 'Saved! Reload the TETR.IO tab to see it.', 'ok');
@@ -680,7 +871,7 @@ $('save').addEventListener('click', async () => {
 });
 
 $('reset').addEventListener('click', async () => {
-  await chrome.storage.local.remove('skin');
+  await chrome.storage.local.remove(['skin', 'ghostPick']);
   clearDraft();
   setMsg('Switched back to the default skin. Your saved skins are still in the list. Reload the TETR.IO tab.', 'ok');
   renderStatus();
@@ -695,32 +886,61 @@ $('enabled').addEventListener('change', async () => {
   renderStatus();
 });
 
-async function reloadTetrio() {
+// Asks a TETR.IO tab something (bridge.js); null if it can't answer (e.g. opened before the add-on was installed)
+const askTab = (id, msg) => new Promise((resolve) => {
+  chrome.tabs.sendMessage(id, msg).then((r) => resolve(r || null), () => resolve(null));
+});
+
+// Open tabs with the game itself; tetr.io's ordinary pages (patch notes, about…) don't count
+async function gameTabs() {
   const tabs = await chrome.tabs.query({ url: 'https://tetr.io/*' });
+  return window.tskinDesktop ? tabs : tabs.filter((t) => /^https:\/\/tetr\.io\/(?:index\.html)?(?:[?#]|$)/.test(t.url || ''));
+}
+
+// The "reload needed" light isn't turned off here: the game page does that when it has really loaded again.
+async function reloadTetrio() {
+  const tabs = await gameTabs();
   if (!tabs.length) {
     // No open tab means nothing to reload: tetr.io comes up with the new settings next time
-    await chrome.storage.local.set({ needsReload: false });
+    await chrome.storage.local.set({ loadedSig: await currentSig(), needsReload: false });
     setPending(false);
     setMsg('No TETR.IO tab is open. Settings load automatically when you open the game.', '');
     return;
   }
+  if (!window.tskinDesktop) { // on desktop main.js asks
+    const states = await Promise.all(tabs.map((t) => askTab(t.id, { type: 'tskin:ingame' })));
+    if (states.some((s) => s && s.ingame) &&
+        !confirm(window.tskinT('You\'re in a match right now. Reloading drops you from it (you may get a penalty in Tetra League). Reload anyway?'))) return;
+  }
+  setMsg('Reloading TETR.IO…');
   for (const t of tabs) chrome.tabs.reload(t.id);
-  await chrome.storage.local.set({ needsReload: false });
-  setPending(false);
-  setMsg(tabs.length > 1 ? `Reloaded ${tabs.length} TETR.IO tab(s).` : 'TETR.IO reloaded.', 'ok');
 }
+chrome.runtime.onMessage.addListener((msg) => {
+  if (msg && msg.type === 'tskin:loaded') setMsg('TETR.IO reloaded.', 'ok');
+});
 $('reload').addEventListener('click', reloadTetrio);
 
-// ---- Sekmeler ----
+// ---- Tabs ----
 function showTab(id) {
   document.querySelectorAll('nav.tabs button').forEach((b) => {
     b.classList.toggle('on', b.dataset.tab === id);
     b.setAttribute('aria-selected', b.dataset.tab === id ? 'true' : 'false');
+    b.tabIndex = b.dataset.tab === id ? 0 : -1;
   });
   document.querySelectorAll('section[data-tab]').forEach((s) => s.classList.toggle('on', s.dataset.tab === id));
   try { localStorage.setItem('tskinTab', id); } catch (_) { /* ignore */ }
 }
 document.querySelectorAll('nav.tabs button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+// Left / right arrows, Home and End move between tabs
+document.querySelector('nav.tabs').addEventListener('keydown', (e) => {
+  const all = [...document.querySelectorAll('nav.tabs button')];
+  const i = all.indexOf(document.activeElement);
+  const to = { ArrowRight: (i + 1) % all.length, ArrowLeft: (i + all.length - 1) % all.length, Home: 0, End: all.length - 1 }[e.key];
+  if (i < 0 || to === undefined) return;
+  e.preventDefault();
+  showTab(all[to].dataset.tab);
+  all[to].focus();
+});
 try {
   const last = localStorage.getItem('tskinTab');
   if (last && document.querySelector(`section[data-tab="${last}"]`)) showTab(last);
@@ -732,7 +952,7 @@ $('openTab').addEventListener('click', (e) => {
   window.close();
 });
 
-// ---- Arka plan ----
+// ---- Background ----
 // The image is scaled down to at most 2560px and stored as JPEG (keeps storage and page load small).
 const BG_MAX = 2560;
 
@@ -826,16 +1046,16 @@ $('bgRemove').addEventListener('click', async () => {
 });
 
 // ---- Garbage blocks ----
-// chrome.storage.local.garbage = { preset, enabled, tile, tileDark, custom: { tile, tileDark, name } }
+// chrome.storage.local.garbage = { preset, tone, enabled, tile, tileDark, custom: { tile, tileDark, name }, fade }
+// fade: color by height, { on, style: 'two' | 'rainbow', from, to, flip, rows } (colors: payload.js fadeColors)
+// tone (only for "From skin"): 'black' | 'gray' | 'red' | '#rrggbb'
 // In game, the two garbage cells on the block sheet of the skin in use (or the game's own) are replaced with these.
 const GB_PRESETS = [
   ['default', 'Default', 'the skin\'s own garbage'],
+  ['skin', 'From skin', 'selected skin\'s piece, in your color'],
   ['tetrio-black', 'TETR.IO black', 'the game\'s piece, black'],
   ['tetrio-gray', 'TETR.IO gray', 'the game\'s piece, garbage gray'],
-  ['skin-black', 'Black from skin', 'selected skin\'s piece, black'],
-  ['skin-gray', 'Gray from skin', 'selected skin\'s piece, garbage gray'],
   ['tetrio-red', 'TETR.IO red', 'the game\'s piece, red'],
-  ['skin-red', 'Red from skin', 'selected skin\'s piece, red'],
   ['siyah', 'Flat black', 'thin edge'],
   ['tarama', 'Hatched', 'gray, striped'],
   ['acik', 'Light gray', 'for light backgrounds'],
@@ -843,7 +1063,18 @@ const GB_PRESETS = [
   ['custom', 'Your image', 'the block you uploaded']
 ];
 // Made in game from the piece texture (no image stored)
-const GB_DERIVED = new Set(['tetrio-black', 'tetrio-gray', 'tetrio-red', 'skin-black', 'skin-gray', 'skin-red']);
+const GB_DERIVED = new Set(['skin', 'tetrio-black', 'tetrio-gray', 'tetrio-red']);
+// Colors for "From skin": [tone, name, color of the button]
+const GB_TONES = [
+  ['black', 'Black', '#26272b'], ['gray', 'Gray', '#75777d'], ['red', 'Red', '#b3282c'], ['#3a56b8', 'Blue', '#3a56b8'],
+  ['#2f8f4a', 'Green', '#2f8f4a'], ['#7a45b5', 'Purple', '#7a45b5'], ['#b8722a', 'Orange', '#b8722a']
+];
+const isTone = (v) => typeof v === 'string' && (/^(black|gray|red)$/.test(v) || /^#[0-9a-f]{6}$/i.test(v));
+// Before 1.14 "from skin" was three options (skin-black, skin-gray, skin-red)
+const normGarbage = (g) => {
+  const old = g && /^skin-(black|gray|red)$/.exec(g.preset || '');
+  return old ? { ...g, preset: 'skin', tone: old[1] } : g;
+};
 const loadImg = (url) => new Promise((resolve) => {
   const i = new Image();
   i.onload = () => resolve(i);
@@ -859,14 +1090,23 @@ async function currentSkinSheet() {
   if (gbSkinSheet.key !== url) gbSkinSheet = { key: url, img: url ? await loadImg(url) : null };
   return gbSkinSheet.img;
 }
+// The selected skin's own garbage block (4th column, 2nd row)
+async function skinGarbage() {
+  const img = await currentSkinSheet();
+  if (!img) return null;
+  const c = document.createElement('canvas'), s = img.naturalWidth / 256 * 48;
+  c.width = c.height = 48;
+  c.getContext('2d').drawImage(img, 3 * s, s, s, s, 0, 0, 48, 48);
+  return { tile: c.toDataURL() };
+}
 async function gbTilesFor(id, garbage) {
   if (id === 'custom') return garbage && garbage.custom;
   if (id === 'default') return null;
-  if (id.startsWith('skin-')) {
+  if (id === 'skin') {
     const img = await currentSkinSheet();
-    const tone = id.slice(5);
+    const tone = garbage && isTone(garbage.tone) ? garbage.tone : 'black';
     if (img) return { tile: SkinLib.toneCell(img, tone, false).toDataURL(), tileDark: SkinLib.toneCell(img, tone, true).toDataURL() };
-    return SkinLib.garbageTiles('tetrio-' + tone, 48); // no skin: the game's own piece
+    return SkinLib.garbageTiles(tone[0] === '#' ? tone : 'tetrio-' + tone, 48); // no skin: the game's own piece
   }
   return SkinLib.garbageTiles(id, 48);
 }
@@ -891,7 +1131,7 @@ async function drawGbThumb(canvas, id, garbage) {
 
 let gbButtonsBuilt = false;
 async function renderGarbage() {
-  const { garbage } = await chrome.storage.local.get('garbage');
+  const garbage = normGarbage((await chrome.storage.local.get('garbage')).garbage);
   const active = garbage && garbage.preset ? garbage.preset : 'default';
   const box = $('gbPresets');
   if (!gbButtonsBuilt) {
@@ -912,6 +1152,26 @@ async function renderGarbage() {
       b.addEventListener('click', () => setGarbage(id));
       box.appendChild(b);
     }
+    for (const [tone, label, color] of GB_TONES) {
+      const b = document.createElement('button');
+      b.className = 'swatch';
+      b.type = 'button';
+      b.title = label;
+      b.dataset.tone = tone;
+      b.style.background = color;
+      if (tone === 'black') b.style.boxShadow = 'inset 0 0 0 1px #555';
+      b.addEventListener('click', () => setGarbage('skin', null, tone));
+      $('gbColors').insertBefore(b, $('gbColors').querySelector('.customColor'));
+    }
+  }
+  const fade = fadeOf(garbage);
+  $('gbColors').hidden = active !== 'skin' || fade.on;
+  if (active === 'skin') {
+    const tone = isTone(garbage.tone) ? garbage.tone : 'black';
+    const own = !GB_TONES.some(([t]) => t === tone);
+    $('gbColors').querySelectorAll('.swatch').forEach((b) => b.classList.toggle('active', b.dataset.tone === tone));
+    $('gbColors').querySelector('.customColor').classList.toggle('active', own);
+    if (own) $('gbCustom').value = tone;
   }
   for (const b of box.querySelectorAll('button')) {
     const id = b.dataset.gb;
@@ -919,21 +1179,103 @@ async function renderGarbage() {
     if (id === 'custom') b.style.display = garbage && garbage.custom ? '' : 'none';
     drawGbThumb(b.querySelector('canvas'), id, garbage);
   }
-  $('gbEnabled').checked = active !== 'default' && garbage.enabled !== false;
-  $('gbEnabled').disabled = active === 'default';
+  const used = active !== 'default' || fade.on;
+  $('gbEnabled').checked = used && garbage.enabled !== false;
+  $('gbEnabled').disabled = !used;
+  renderFade(fade, active, garbage);
 }
 
-async function setGarbage(id, custom) {
-  const { garbage: old } = await chrome.storage.local.get('garbage');
+// ---- Color by height ----
+const { fadeColors, FADE_DEFAULT } = globalThis.TSkinPayload;
+const fadeOf = (g) => ({ ...FADE_DEFAULT, ...(g && g.fade) });
+const FADE_PRESETS = [
+  // [name, settings]
+  ['Rainbow', { style: 'rainbow' }],
+  ['Lava', { style: 'two', from: '#000000', to: '#e03131' }],
+  ['Danger', { style: 'two', from: '#2fa84f', to: '#e03131' }],
+  ['Ocean', { style: 'two', from: '#123a8c', to: '#35d0e0' }],
+  ['Sunset', { style: 'two', from: '#6a2fc0', to: '#ff8a3c' }],
+  ['Candy', { style: 'two', from: '#6b7cff', to: '#ff5fa8' }]
+];
+const sameFade = (f, p) => f.style === p.style && (p.style === 'rainbow' || (f.from === p.from && f.to === p.to));
+
+function renderFade(fade, active, garbage) {
+  $('fadeOn').checked = fade.on;
+  $('fadeBox').hidden = !fade.on;
+  if (!fade.on) return;
+  const box = $('fadePresets');
+  if (!box.children.length) {
+    for (const [name, p] of FADE_PRESETS) {
+      const b = document.createElement('button');
+      b.className = 'gstyle';
+      b.type = 'button';
+      const cv = document.createElement('canvas');
+      cv.width = 16;
+      cv.height = 1;
+      fadeColors({ ...FADE_DEFAULT, ...p }).forEach((c, i) => { const x = cv.getContext('2d'); x.fillStyle = c; x.fillRect(i, 0, 1, 1); });
+      const nb = document.createElement('b');
+      nb.textContent = name;
+      b.append(cv, nb);
+      b.addEventListener('click', () => setFade({ ...p, flip: false }));
+      box.appendChild(b);
+    }
+  }
+  FADE_PRESETS.forEach(([, p], i) => box.children[i].classList.toggle('active', sameFade(fade, p)));
+  const colors = fadeColors(fade);
+  $('fadeFrom').value = colors[0];
+  $('fadeTo').value = colors[colors.length - 1];
+  $('fadeRows').value = $('fadeRowsOut').textContent = fade.rows;
+  drawFade(colors, active, garbage);
+}
+
+// A full board of garbage in these colors, made from the garbage block in use
+let fadeDraw = 0;
+async function drawFade(colors, active, garbage) {
+  const run = ++fadeDraw;
+  const t = (await gbTilesFor(active, garbage)) || (await skinGarbage()) || SkinLib.garbageTiles('tetrio-gray', 48);
+  const img = await loadImg(t.tile);
+  if (run !== fadeDraw || !img) return; // a newer one is being drawn
+  const tiles = SkinLib.fadeTiles(img, colors, 32), ctx = $('fadePreview').getContext('2d');
+  ctx.clearRect(0, 0, 160, 320);
+  const holes = [3, 3, 3, 7, 7, 1, 1, 1, 1, 5, 5, 8, 8, 8, 2, 6, 6, 4, 4, 4]; // the open column of each row, from the bottom
+  holes.forEach((hole, row) => {
+    for (let x = 0; x < 10; x++) if (x !== hole) ctx.drawImage(tiles[Math.min(row, tiles.length - 1)], x * 16, 304 - row * 16, 16, 16);
+  });
+}
+
+async function setFade(change) {
+  const g = normGarbage((await chrome.storage.local.get('garbage')).garbage) || { preset: 'default', tone: 'black', custom: null };
+  const fade = { ...fadeOf(g), ...change };
+  await chrome.storage.local.set({ garbage: { ...g, enabled: fade.on || g.enabled !== false, fade } });
+  setMsg(fade.on ? 'Garbage color by height is on. Reload the TETR.IO tab.' : 'Garbage color by height is off. Reload the TETR.IO tab.', 'ok');
+  renderGarbage();
+}
+$('fadeOn').addEventListener('change', (e) => setFade({ on: e.target.checked }));
+for (const [id, key] of [['fadeFrom', 'from'], ['fadeTo', 'to']]) {
+  // Changing one color of the rainbow gives a two-color fade with the other end as it was
+  $(id).addEventListener('change', () => setFade({ style: 'two', flip: false, from: $('fadeFrom').value, to: $('fadeTo').value, [key]: $(id).value }));
+}
+$('fadeFlip').addEventListener('click', async () => {
+  const f = fadeOf((await chrome.storage.local.get('garbage')).garbage);
+  setFade(f.style === 'rainbow' ? { flip: !f.flip } : { from: f.to, to: f.from });
+});
+$('fadeRows').addEventListener('input', () => { $('fadeRowsOut').textContent = $('fadeRows').value; });
+$('fadeRows').addEventListener('change', () => setFade({ rows: Number($('fadeRows').value) }));
+
+// tone: the color for "From skin"; without it the last one stays
+async function setGarbage(id, custom, tone) {
+  const old = normGarbage((await chrome.storage.local.get('garbage')).garbage);
   const keep = custom || (old && old.custom) || null;
+  const color = isTone(tone) ? tone.toLowerCase() : old && isTone(old.tone) ? old.tone : 'black';
+  const fade = (old && old.fade) || null;
   if (id === 'default') {
-    if (keep) await chrome.storage.local.set({ garbage: { preset: 'default', enabled: true, custom: keep } });
+    if (keep || fade) await chrome.storage.local.set({ garbage: { preset: 'default', tone: color, enabled: true, custom: keep, fade } });
     else await chrome.storage.local.remove('garbage');
     setMsg('Garbage blocks are back to default. Reload the TETR.IO tab.', 'ok');
   } else {
     const t = id === 'custom' ? keep : GB_DERIVED.has(id) ? { tile: null, tileDark: null } : SkinLib.garbageTiles(id);
     if (!t) return;
-    await chrome.storage.local.set({ garbage: { preset: id, enabled: true, tile: t.tile, tileDark: t.tileDark, custom: keep } });
+    await chrome.storage.local.set({ garbage: { preset: id, tone: color, enabled: true, tile: t.tile, tileDark: t.tileDark, custom: keep, fade } });
     const name = (GB_PRESETS.find(([k]) => k === id) || [0, id])[1];
     setMsg(`Garbage blocks: ${name}. Reload the TETR.IO tab.`, 'ok');
   }
@@ -957,6 +1299,7 @@ async function handleGarbageFile(file) {
   ['dragleave', 'drop'].forEach((ev) => label.addEventListener(ev, (e) => { e.preventDefault(); label.classList.remove('drag'); }));
   label.addEventListener('drop', (e) => handleGarbageFile(e.dataTransfer.files[0]));
 })();
+$('gbCustom').addEventListener('change', (e) => setGarbage('skin', null, e.target.value));
 $('gbEnabled').addEventListener('change', async () => {
   const { garbage } = await chrome.storage.local.get('garbage');
   if (!garbage) return;

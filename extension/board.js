@@ -33,7 +33,9 @@
   };
 
   async function save(msg) {
+    PanelSync.mine('board', board);
     await chrome.storage.local.set({ board });
+    document.dispatchEvent(new Event('boardchange')); // the preview under "Design"
     setMsg(msg || 'Saved. Reload the TETR.IO tab to see it.', 'ok');
   }
 
@@ -148,6 +150,8 @@
     ['#e3c24f', 'Yellow'], ['#5db35f', 'Green'], ['#a3a9b4', 'Gray'], ['#000000', 'Black']
   ];
   const corners = [[0, 0], [CELL, 0], [0, CELL], [CELL, CELL]];
+  // Runs f(x, y) for the four cells of a pattern that repeats every two cells (two: true, drawn on 2×2 cells)
+  const each4 = (f) => { for (const y of [0, CELL]) for (const x of [0, CELL]) f(x, y); };
   const GRID_STYLES = [
     { id: 'default', name: 'Game', sub: 'the game\'s own' },
     {
@@ -173,6 +177,51 @@
       draw: (x) => { x.lineWidth = 4; x.beginPath(); if (x.roundRect) x.roundRect(12, 12, CELL - 24, CELL - 24, 10); else x.rect(12, 12, CELL - 24, CELL - 24); x.stroke(); }
     },
     { id: 'checker', name: 'Checker', sub: 'every other cell', draw: (x) => x.fillRect(0, 0, CELL, CELL), skipOther: true },
+    {
+      id: 'columns', name: 'Columns', sub: 'every other column', two: true,
+      draw: (x) => {
+        x.globalAlpha = 0.55; x.fillRect(0, 0, CELL, CELL * 2);
+        x.globalAlpha = 1; for (const a of [0, CELL - 1.5, CELL * 2 - 1.5]) x.fillRect(a, 0, a ? 3 : 1.5, CELL * 2);
+        x.globalAlpha = 0.35; for (const b of [0, CELL - 1, CELL * 2 - 1]) x.fillRect(0, b, CELL * 2, b ? 2 : 1);
+        x.globalAlpha = 1;
+      }
+    },
+    {
+      id: 'carbon', name: 'Carbon', sub: 'woven fiber', two: true,
+      draw: (x) => {
+        const s = CELL / 4;
+        for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) {
+          const up = ((i - j) % 4 + 4) % 4 < 2, a = up ? 0.7 : 0.34;
+          const g = up ? x.createLinearGradient(i * s, 0, i * s + s, 0) : x.createLinearGradient(0, j * s, 0, j * s + s);
+          [[0, a * 0.2], [0.5, a], [1, a * 0.2]].forEach(([at, v]) => g.addColorStop(at, `rgba(255,255,255,${v})`));
+          x.fillStyle = g;
+          x.fillRect(i * s, j * s, s, s);
+        }
+        x.fillStyle = '#ffffff';
+        each4((a, b) => { x.fillRect(a, b, CELL, 1.5); x.fillRect(a, b + CELL - 1.5, CELL, 1.5); x.fillRect(a, b, 1.5, CELL); x.fillRect(a + CELL - 1.5, b, 1.5, CELL); });
+      }
+    },
+    // After two patterns by Kenney (Pattern Pack and Pattern Pack 2, CC0)
+    {
+      id: 'diamonds', name: 'Diamonds', sub: 'lines and diagonals', two: true,
+      draw: (x) => {
+        const C = CELL, D = CELL * 2;
+        x.lineWidth = 3;
+        x.strokeRect(0, 0, D, D);
+        x.beginPath();
+        x.moveTo(C, 0); x.lineTo(C, D); x.moveTo(0, C); x.lineTo(D, C);
+        x.moveTo(C, 0); x.lineTo(D, C); x.lineTo(C, D); x.lineTo(0, C); x.closePath();
+        x.stroke();
+      }
+    },
+    {
+      id: 'rivets', name: 'Rivets', sub: 'metal plates',
+      draw: (x) => {
+        x.lineWidth = 4;
+        x.strokeRect(2, 2, CELL - 4, CELL - 4);
+        for (const [a, b] of corners) { x.beginPath(); x.arc(a ? CELL - 15 : 15, b ? CELL - 15 : 15, 5, 0, Math.PI * 2); x.fill(); }
+      }
+    },
     { id: 'custom', name: 'Yours', sub: 'uploaded' }
   ];
   const styleById = (id) => GRID_STYLES.find((s) => s.id === id) || GRID_STYLES[0];
@@ -183,9 +232,9 @@
     c.height = h;
     return c;
   };
-  // [cell, other cell] canvases of a built-in style, in white
+  // [cell, other cell] canvases of a built-in style, in white; a pattern over two cells is one canvas of 2×2 cells
   const styleCells = (st) => {
-    const a = newCanvas(CELL);
+    const a = newCanvas(st.two ? CELL * 2 : CELL);
     const x = a.getContext('2d');
     x.fillStyle = x.strokeStyle = '#ffffff';
     st.draw(x);
@@ -206,6 +255,24 @@
     img.onerror = () => reject(new Error('image'));
     img.src = url;
   });
+
+  // For the designs (theme.js): the cell of a built-in style as an image, and the grid in use as 2×2 cells
+  // (null = "Game", where a design brings its own)
+  window.GridCells = {
+    url: (id) => styleCells(styleById(id))[0].toDataURL('image/png'),
+    async inUse(color) { // color: for a grid without one of its own
+      const g = board.grid, st = styleById(g.style);
+      if (st.id === 'default' || (st.id === 'custom' && !g.custom)) return null;
+      const c = newCanvas(CELL * 2), x = c.getContext('2d');
+      const [a, b] = st.id === 'custom' ? Array(2).fill(await imageFrom(g.custom)) : styleCells(st);
+      if (st.two) x.drawImage(a, 0, 0);
+      else if (st.id === 'custom' && g.customSheet) x.drawImage(a, 2, 2, CELL * 2, CELL * 2, 0, 0, CELL * 2, CELL * 2);
+      else [[0, 0, a], [1, 0, b], [0, 1, b], [1, 1, a]].forEach(([i, j, cell]) => x.drawImage(cell, i * CELL, j * CELL, CELL, CELL));
+      return st.id === 'custom' ? c : tinted(c, g.color || color || '#ffffff');
+    },
+    color: () => board.grid.color,
+    background: () => board.bgColor
+  };
 
   // Small preview: 6x3 cells on a dark board
   async function drawGridPreview(cv, st) {
@@ -229,7 +296,10 @@
       b = b === a ? a : tinted(b, color);
     }
     x.globalAlpha = st.id === 'custom' ? 1 : 0.75;
-    for (let j = 0; j < 3; j++) for (let i = 0; i < 6; i++) x.drawImage((i + j) % 2 ? b : a, i * S, j * S, S, S);
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 6; i++) {
+      if (a.width === CELL * 2 && st.two) x.drawImage(a, i % 2 * CELL, j % 2 * CELL, CELL, CELL, i * S, j * S, S, S);
+      else x.drawImage((i + j) % 2 ? b : a, i * S, j * S, S, S);
+    }
     x.globalAlpha = 1;
   }
 
@@ -405,15 +475,18 @@
   });
   $('stackCustom').addEventListener('change', (e) => setStackColor(e.target.value));
 
-  chrome.storage.local.get('board').then(({ board: saved }) => {
-    if (saved) {
-      board = {
-        ...structuredClone(DEFAULTS), ...saved,
-        grid: { ...DEFAULTS.grid, ...(saved.grid || {}) },
-        stack: { ...DEFAULTS.stack, ...(saved.stack || {}) }
-      };
-    }
+  const adopt = (saved) => {
+    board = {
+      ...structuredClone(DEFAULTS), ...(saved || {}),
+      grid: { ...DEFAULTS.grid, ...((saved && saved.grid) || {}) },
+      stack: { ...DEFAULTS.stack, ...((saved && saved.stack) || {}) }
+    };
     render();
+    document.dispatchEvent(new Event('boardchange'));
+  };
+  PanelSync.follow('board', adopt); // changed in another open panel
+  chrome.storage.local.get('board').then(({ board: saved }) => {
+    adopt(saved);
     buildBgSwatches();
   });
 })();

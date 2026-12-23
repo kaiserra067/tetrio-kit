@@ -24,7 +24,7 @@ const SkinLib = (() => {
       const url = URL.createObjectURL(blob);
       const img = new Image();
       img.onload = () => {
-        // SVG'lerde naturalWidth 0 olabilir
+        // an SVG can have naturalWidth 0
         if (!img.naturalWidth || !img.naturalHeight) {
           URL.revokeObjectURL(url);
           reject(new Error('Couldn\'t read the image size (an SVG needs width/height).'));
@@ -73,6 +73,14 @@ const SkinLib = (() => {
       }
     }
     return outside / total;
+  }
+
+  // The game's own sheets never share a size between the two types, so an exact size tells the type.
+  // Other sizes: look at whether anything is drawn outside the simple layout's area.
+  function detectType(img, kind) {
+    const w = img.naturalWidth;
+    for (const type of ['tetrio', 'connected']) if (SIZES[kind][type].includes(w)) return type;
+    return outsideCoverage(img, kind) > 0.01 ? 'connected' : 'tetrio';
   }
 
   function sheetFromSquare(img, kind, type) {
@@ -131,10 +139,10 @@ const SkinLib = (() => {
       }
 
       if (Math.abs(ratio - 1) < 0.02) {
-        const type = forceType || (outsideCoverage(img, kind) > 0.01 ? 'connected' : 'tetrio');
+        const type = forceType || detectType(img, kind);
         const sheet = sheetFromSquare(img, kind, type);
         const label = type === 'connected' ? 'Connected' : 'TETR.IO simple format';
-        return { [kind]: sheet, format: `${label} (${w}×${h})`, width: w, height: h };
+        return { [kind]: sheet, format: `${label} (${w}×${h})`, width: w, height: h, square: true, small: w < SIZES[kind].tetrio[0] };
       }
 
       throw new Error(
@@ -237,6 +245,22 @@ const SkinLib = (() => {
     ctx.closePath();
   };
 
+  // Pixel art on a 16×16 grid over an s×s area (3 px per pixel on the small sheet, 6 on the large one).
+  // color(i, j) returns the color of a pixel, or null for see-through
+  const pixels = (ctx, x, y, s, color) => {
+    const p = s / 16;
+    for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) {
+      const c = color(i, j);
+      if (c) { ctx.fillStyle = c; ctx.fillRect(x + i * p, y + j * p, p, p); }
+    }
+  };
+
+  // Highlight that gets weaker on dark colors, so gray garbage rows don't glitter
+  const shine = (base, a) => {
+    const n = parseInt(base.slice(1), 16), max = Math.max(n >> 16 & 255, n >> 8 & 255, n & 255);
+    return a * Math.min(1, Math.max(0.3, (max - 40) / 150));
+  };
+
   // Draws one block at point (x, y) over an s×s area. k = s / 48.
   const CELL_STYLES = {
     // Glass: vertical brightness gradient, reflection band on top, dark edge
@@ -326,6 +350,75 @@ const SkinLib = (() => {
         ctx.fill();
       }
     },
+    // Arcade Gloss: four-sided bevel and a curved reflection over the whole block
+    gloss(ctx, x, y, s, base, k) {
+      const lit = (a) => tint(base, shine(base, a)), w = shine(base, 1);
+      const o = 2 * k, e = 9 * k, a = x + o, b = y + o, c = x + s - o, d = y + s - o;
+      const poly = (color, ...pts) => {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        pts.forEach(([px, py], n) => (n ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
+        ctx.closePath();
+        ctx.fill();
+      };
+      ctx.fillStyle = shade(base, 0.28);
+      ctx.fillRect(x, y, s, s);
+      const [ia, ib, ic, id] = [x + e, y + e, x + s - e, y + s - e];
+      poly(shade(base, 0.46), [a, d], [c, d], [ic, id], [ia, id]);
+      poly(shade(base, 0.64), [c, b], [c, d], [ic, id], [ic, ib]);
+      poly(lit(0.2), [a, b], [a, d], [ia, id], [ia, ib]);
+      poly(lit(0.45), [a, b], [c, b], [ic, ib], [ia, ib]);
+      const g = ctx.createLinearGradient(0, ib, 0, id);
+      g.addColorStop(0, lit(0.08));
+      g.addColorStop(1, shade(base, 0.8));
+      ctx.fillStyle = g;
+      ctx.fillRect(ia, ib, ic - ia, id - ib);
+      const h = ctx.createLinearGradient(0, b, 0, y + s * 0.56);
+      h.addColorStop(0, `rgba(255,255,255,${0.5 * w})`);
+      h.addColorStop(1, `rgba(255,255,255,${0.06 * w})`);
+      ctx.fillStyle = h;
+      ctx.beginPath();
+      ctx.moveTo(a, b);
+      ctx.lineTo(c, b);
+      ctx.lineTo(c, y + s * 0.32);
+      ctx.quadraticCurveTo(x + s * 0.5, y + s * 0.42, a, y + s * 0.62);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = `rgba(255,255,255,${0.85 * w})`;
+      ctx.beginPath();
+      ctx.ellipse(x + s * 0.27, y + s * 0.25, s * 0.085, s * 0.045, -0.7, 0, Math.PI * 2);
+      ctx.fill();
+    },
+    // 16-bit: two-step bevel and a dithered light from the top left, like a 90s console game
+    bit16(ctx, x, y, s, base) {
+      const lit = (a) => tint(base, shine(base, a));
+      const dither = [[-0.13, 0.05], [0.13, -0.05]];
+      pixels(ctx, x, y, s, (i, j) => {
+        const ring = Math.min(i, j, 15 - i, 15 - j), side = i + j - 15; // side < 0: top left
+        if (ring === 0) return shade(base, 0.26);
+        if (ring === 1) return !side ? base : side < 0 ? lit(0.52) : shade(base, 0.48);
+        if (ring === 2) return !side ? base : side < 0 ? lit(0.22) : shade(base, 0.7);
+        if ((i === 4 && (j === 4 || j === 5)) || (j === 4 && i === 5)) return lit(0.85);
+        const v = 0.5 - (i + j - 6) / 18 + dither[j % 2][i % 2];
+        return v > 0.24 ? lit(0.12) : v < -0.24 ? shade(base, 0.86) : base;
+      });
+    },
+    // Pixel Jelly: round pixel block, wet shine on top and light coming through at the bottom
+    pixeljelly(ctx, x, y, s, base) {
+      const lit = (a) => tint(base, shine(base, a));
+      const cut = (j) => [3, 1, 1][Math.min(j, 15 - j)] || 0; // how much each row is cut off at the corners
+      const inside = (i, j) => j >= 0 && j < 16 && i >= cut(j) && i < 16 - cut(j);
+      pixels(ctx, x, y, s, (i, j) => {
+        if (!inside(i, j)) return null;
+        if (!inside(i - 1, j) || !inside(i + 1, j) || !inside(i, j - 1) || !inside(i, j + 1)) return shade(base, 0.4);
+        if ((j === 2 || j === 3) && i >= 3 && i <= 6 && !(j === 3 && i === 6)) return lit(0.92);
+        if ((j === 2 && i === 8) || (j === 4 && i === 3)) return lit(0.75);
+        if (j >= 13 || (j === 12 && (i === 1 || i === 14))) return lit(0.42);
+        if (j === 12 && i >= 9 && i <= 12) return lit(0.42);
+        if (j <= 4) return lit(0.2);
+        return j >= 10 || i === 14 ? shade(base, 0.84) : base;
+      });
+    },
     // Pastel: soft colors, a lighter square inside, thin edge
     pastel(ctx, x, y, s, base, k) {
       ctx.fillStyle = shade(base, 0.82);
@@ -371,48 +464,81 @@ const SkinLib = (() => {
   // ---------------------------------------------------------------- garbage blocks
   // Sent to the game: one garbage block and one dark garbage block (96×96, twice the 48 step incl. the 1px gap).
   // 'tetrio-black' is not drawn: inject.js makes it from the game's own piece texture (here it's only a preview).
-  // Turns a piece cell (default: T, 2nd column 2nd row) black or into the game's garbage gray while keeping its
-  // texture. Brightness is spread from the cell's own range (3%-97%) to the target range; works with any skin.
+  // >>> garbage colors — the same code is in inject.js and skinlib.js (the game page can't load skinlib.js)
   const GB_TONES = {
     black: { light: [12, 66], dark: [6, 40] },   // TETR.IO black
     gray: { light: [38, 125], dark: [16, 84] },  // the game's normal garbage gray (measured: 34-125 / 7-89)
     red: { light: [34, 205], dark: [18, 125], rgb: [1, 0.2, 0.22] } // deep red, darker than the Z piece
   };
+  // Colors for the darkest, middle and brightest part of a block. tone: 'black' | 'gray' | 'red', or '#rrggbb' = the
+  // color of the middle. Very dark colors keep a little light, so the block can still be seen on a black board.
+  const rampOf = (tone, dark) => {
+    if (GB_TONES[tone]) {
+      const [a, b] = GB_TONES[tone][dark ? 'dark' : 'light'], rgb = GB_TONES[tone].rgb || [1, 1, 1];
+      return [a, (a + b) / 2, b].map((v) => rgb.map((k) => v * k));
+    }
+    const n = parseInt(String(tone).slice(1), 16) || 0;
+    const c = [n >> 16 & 255, n >> 8 & 255, n & 255], m = Math.max(...c), d = dark ? 0.58 : 1;
+    const times = (k, min) => c.map((v) => d * (v * k + Math.max(0, min - m * k)));
+    const over = m * 1.3 / 255 - 1; // can't get brighter: goes toward white instead
+    const top = over > 0 ? c.map((v) => d * (v * 255 / m * (1 - over) + 255 * over)) : times(1.3, 66);
+    return [times(0.42, 12), times(1, 30), top];
+  };
+  // Brightness of the pixels: L per pixel, and map[L] = 0 (darkest) … 1 (brightest). The tones spread the block's own
+  // range (3%-97%) evenly; with byMiddle the most usual brightness becomes 0.5, so most of the block gets the color itself.
+  const levelsOf = (p, byMiddle) => {
+    const L = new Uint8Array(p.length / 4), hist = new Uint32Array(256), map = new Float32Array(256);
+    let solid = 0;
+    for (let i = 0; i < L.length; i++) {
+      L[i] = Math.round(p[i * 4] * 0.299 + p[i * 4 + 1] * 0.587 + p[i * 4 + 2] * 0.114);
+      if (p[i * 4 + 3] > 127) { hist[L[i]]++; solid++; }
+    }
+    const at = (share) => { let v = 0, sum = hist[0]; while (v < 255 && sum < solid * share) sum += hist[++v]; return v; };
+    const mid = at(0.5), flat = at(0.97) - at(0.03) < 8, lo = flat ? mid - 4 : at(0.03), hi = flat ? mid + 4 : at(0.97);
+    for (let v = 0; v < 256; v++) {
+      map[v] = !byMiddle ? Math.max(-0.15, Math.min(1.15, (v - lo) / (hi - lo)))
+        : v < mid ? Math.max(0, 0.5 - 0.5 * (mid - v) / Math.max(40, mid - lo)) : Math.min(1, 0.5 + 0.5 * (v - mid) / Math.max(40, hi - mid));
+    }
+    return { L, map };
+  };
+  const colorsOf = (map, [lo, mid, hi]) => { // the color for every brightness: 256 × r, g, b
+    const lut = new Uint8ClampedArray(768);
+    for (let v = 0; v < 256; v++) {
+      const f = map[v] * 2, a = f < 1 ? lo : mid, b = f < 1 ? mid : hi;
+      for (let k = 0; k < 3; k++) lut[v * 3 + k] = a[k] + (b[k] - a[k]) * (f < 1 ? f : f - 1);
+    }
+    return lut;
+  };
+  const paintLevels = (p, { L, map }, ramp) => {
+    const lut = colorsOf(map, ramp);
+    for (let i = 0; i < L.length; i++) for (let k = 0; k < 3; k++) p[i * 4 + k] = lut[L[i] * 3 + k];
+  };
+  // Turns a piece cell (default: T, 2nd column 2nd row) into a tone or color while keeping its texture; works with any skin
   const toneCell = (img, tone, dark, cx = 1, cy = 1) => {
-    const W = img.width || img.naturalWidth;
-    const s = W / 256 * 48;
+    const s = (img.width || img.naturalWidth) / 256 * 48;
     const t = document.createElement('canvas');
     t.width = t.height = Math.round(s);
     const tx = t.getContext('2d', { willReadFrequently: true });
     tx.drawImage(img, cx * s, cy * s, s, s, 0, 0, t.width, t.height);
     const d = tx.getImageData(0, 0, t.width, t.height);
-    const p = d.data;
-    const hist = new Uint32Array(256);
-    let n = 0;
-    for (let i = 0; i < p.length; i += 4) {
-      if (p[i + 3] < 128) continue;
-      hist[Math.round(p[i] * 0.299 + p[i + 1] * 0.587 + p[i + 2] * 0.114)]++;
-      n++;
-    }
-    let lo = 0, hi = 255;
-    if (n) {
-      let acc = 0;
-      for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= n * 0.03) { lo = v; break; } }
-      acc = 0;
-      for (let v = 255; v >= 0; v--) { acc += hist[v]; if (acc >= n * 0.03) { hi = v; break; } }
-    }
-    if (hi - lo < 8) hi = lo + 8;
-    const [a, b] = GB_TONES[tone][dark ? 'dark' : 'light'];
-    const [kr, kg, kb] = GB_TONES[tone].rgb || [1, 1, 1];
-    for (let i = 0; i < p.length; i += 4) {
-      const L = p[i] * 0.299 + p[i + 1] * 0.587 + p[i + 2] * 0.114;
-      const f = Math.max(-0.15, Math.min(1.15, (L - lo) / (hi - lo)));
-      const v = Math.max(0, Math.min(255, Math.round(a + f * (b - a))));
-      p[i] = Math.round(v * kr); p[i + 1] = Math.round(v * kg); p[i + 2] = Math.round(v * kb);
-    }
+    paintLevels(d.data, levelsOf(d.data, !GB_TONES[tone]), rampOf(tone, dark));
     tx.putImageData(d, 0, 0);
     return t;
   };
+  // <<< garbage colors
+
+  // One garbage block in several colors (preview of "Color by height")
+  function fadeTiles(img, colors, size) {
+    const [, ctx] = canvas(size, size);
+    ctx.drawImage(img, 0, 0, size, size);
+    const d = ctx.getImageData(0, 0, size, size), levels = levelsOf(d.data, true);
+    return colors.map((color) => {
+      const [t, tctx] = canvas(size, size);
+      paintLevels(d.data, levels, rampOf(color, false));
+      tctx.putImageData(d, 0, 0);
+      return t;
+    });
+  }
 
   const GB = 96;
   const GARBAGE_DRAW = {
@@ -469,11 +595,21 @@ const SkinLib = (() => {
     }
   };
   const GARBAGE_PRESETS = Object.keys(GARBAGE_DRAW);
+  // The game's piece in your own color (preview)
+  const drawPiece = (color) => (ctx, s, dark) => {
+    const k = s / 48, m = dark ? 0.6 : 1;
+    ctx.fillStyle = shade(color, 1.2 * m); ctx.fillRect(0, 0, s, s);
+    ctx.fillStyle = shade(color, 0.6 * m); ctx.fillRect(4 * k, 4 * k, s - 8 * k, s - 8 * k);
+    ctx.strokeStyle = shade(color, 0.85 * m); ctx.lineWidth = 1.2 * k;
+    ctx.strokeRect(11 * k, 11 * k, s - 22 * k, s - 22 * k);
+  };
 
+  // preset: one of GARBAGE_DRAW, or '#rrggbb' = the game's piece in that color
   function garbageTiles(preset, size = GB) {
+    const draw = GARBAGE_DRAW[preset] || drawPiece(preset);
     const one = (dark) => {
       const [c, ctx] = canvas(size, size);
-      GARBAGE_DRAW[preset](ctx, size, dark);
+      draw(ctx, size, dark);
       return c.toDataURL('image/png');
     };
     return { tile: one(false), tileDark: one(true) };
@@ -498,7 +634,7 @@ const SkinLib = (() => {
 
   return {
     process, SIZES, flatSheet, monoColors, shade, recolorGhostSheet,
-    styledSheet, CELL_STYLES, garbageTiles, garbageFromFile, GARBAGE_PRESETS, toneCell
+    styledSheet, CELL_STYLES, garbageTiles, garbageFromFile, GARBAGE_PRESETS, toneCell, fadeTiles
   };
 })();
 

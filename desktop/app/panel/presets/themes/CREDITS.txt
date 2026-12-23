@@ -1,0 +1,16 @@
+Designs - sources and licenses
+==============================
+
+neon.png, sakura.png, royal.png, pixel.png were drawn for this add-on (same license as its code, MIT). They only follow
+the layout of TETR.IO's HOLD / NEXT panels; no artwork of the game is included.
+
+The lettering was drawn with these fonts (SIL Open Font License 1.1; the fonts themselves are not included):
+  neon   : Audiowide - Astigmatic
+  sakura : Mochiy Pop One - FONTDASU
+  royal  : Cinzel - Natanael Gama
+  pixel  : Press Start 2P - CodeMan38
+
+Grid styles "Diamonds" and "Rivets" (drawn in board.js) follow patterns from Kenney's "Pattern Pack 2" and "Pattern Pack"
+(www.kenney.nl, CC0 1.0): https://kenney.nl/assets/pattern-pack-2 , https://kenney.nl/assets/pattern-pack
+
+"Tetris" is a trademark; these designs have no official connection to Tetris or TETR.IO.

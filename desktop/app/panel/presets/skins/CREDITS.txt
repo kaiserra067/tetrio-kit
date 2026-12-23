@@ -56,4 +56,42 @@ pixel-arcade.png
   License: CC0 1.0 — https://creativecommons.org/publicdomain/zero/1.0/
   Changes: the 16x16 square piece of each color, scaled up 6x; the blue one was turned purple for T.
 
+pixel-ruby.png, pixel-plate.png
+  Source : "Metal Blocks and misc elements" — Kutejnikov
+  URL    : https://opengameart.org/content/metal-blocks-and-misc-elements
+  License: CC0 1.0 — https://creativecommons.org/publicdomain/zero/1.0/
+  Changes: the red gem tile (pixel-ruby) and the shiny plates (pixel-plate) were recolored for each piece and
+  scaled up 6x.
+
+arcade-gem.png
+  Source : "NES Gems" — R3tr0BoiDX
+  URL    : https://opengameart.org/content/nes-gems
+  License: CC0 1.0 — https://creativecommons.org/publicdomain/zero/1.0/
+  Changes: the four gems were recolored for the other pieces, turned gray for hold and garbage, and scaled up 6x.
+
+puzzle-panel.png
+  Source : "Color Match Puzzle Rainbow Panels" — Haley Halcyon
+  URL    : https://opengameart.org/content/color-match-puzzle-rainbow-panels
+  License: CC0 1.0 — https://creativecommons.org/publicdomain/zero/1.0/
+  Changes: the panels without a symbol, scaled up 6x; the red and blue ones were shifted a little.
+
+crystal.png
+  Source : "Match 3 Tiles" — Matriax
+  URL    : https://opengameart.org/content/match-3-tiles
+  License: CC0 1.0 — https://creativecommons.org/publicdomain/zero/1.0/
+  Changes: the red-orange tile was turned red (Z) and orange (L), the blue one made darker (J) and the white one
+  gray (hold, garbage).
+
+gloss-button.png
+  Source : "UI Pack" — Kenney (www.kenney.nl)
+  URL    : https://opengameart.org/content/ui-pack
+  License: CC0 1.0 — https://creativecommons.org/publicdomain/zero/1.0/
+  Changes: the gray glossy button was recolored for each piece.
+
+soft-fold.png
+  Source : "Puzzle tiles" — PunyGames
+  URL    : https://opengameart.org/content/puzzle-tiles
+  License: CC0 1.0 — https://creativecommons.org/publicdomain/zero/1.0/
+  Changes: blue (J), purple (T) and gray tiles were made by recoloring.
+
 "Tetris" is a trademark; these skins have no official connection to Tetris or TETR.IO.
