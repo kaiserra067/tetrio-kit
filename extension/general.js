@@ -238,7 +238,7 @@
     chrome.storage.local.get('lang').then(({ lang }) => { if (lang) askFixes(); });
     $('cursorFix').addEventListener('change', async () => {
       const { desktop = {} } = await chrome.storage.local.get('desktop');
-      desktop.cursorFix = $('cursorFix').checked;
+      desktop.cursorFix = desktop.cursorFixAlways = $('cursorFix').checked; // switched on by hand: also in a window (main.js)
       await chrome.storage.local.set({ desktop });
       setMsg('Saved. Fully close and reopen TETR.IO for it to take effect.', 'ok');
     });

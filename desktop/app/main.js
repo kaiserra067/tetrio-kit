@@ -157,18 +157,46 @@ function takeMusicOut(store) {
 // On a new install both Windows fixes stay off until the player has chosen (first-run screen in the panel); installs
 // from before that question keep them on. With a damaged settings file we don't know the answer: off, and ask again.
 const NEW_INSTALL = !findSettings();
-const STARTUP = (() => { try { return readSettings(findSettings()); } catch (_) { return {}; } })();
+// The settings can be many megabytes (pictures, sounds). They are read once here; boot() takes them over for the first
+// page and nobody keeps them after that.
+let firstRead = null; // { key, store }
+const fileKey = (file) => (file ? file.p + '|' + file.t : '-');
+const STARTUP = (() => {
+  const file = findSettings();
+  let store = {};
+  try { store = readSettings(file); } catch (_) { /* defaults */ }
+  firstRead = { key: fileKey(file), store };
+  return { desktop: store.desktop, lang: store.lang, game: store.game };
+})();
 setLogOn(logWanted(STARTUP));
 if (NEW_INSTALL || settingsBroken) STARTUP.desktop = { cursorFix: false, altTabFix: false, asked: false };
 let desk = STARTUP.desktop || {}; // current "desktop" settings (kept up to date by the panel)
 let fixesAsked = desk.asked !== false;
-const CURSOR_FIX = desk.cursorFix !== false;
+// Without DirectComposition every frame takes an extra copy on its way to the screen, also in a window, where the cursor
+// never freezes. So it is only turned off for people who play in fullscreen: TETR.IO starts in fullscreen, or was in
+// fullscreen during the last two weeks (display.json). Not known yet (first start with this version): turned off.
+const DISPLAY_FILE = path.join(DATA_DIR, 'display.json');
+const FULLSCREEN_DAYS = 14;
+const usesFullscreen = () => {
+  try { if (JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'config.json'), 'utf8'))['window-fullscreen'] === true) return true; } catch (_) { /* none */ }
+  try { return !(Date.now() - JSON.parse(fs.readFileSync(DISPLAY_FILE, 'utf8')).lastFullscreen > FULLSCREEN_DAYS * 864e5); } catch (_) { return true; }
+};
+let fullscreenNoted = 0;
+const noteFullscreen = (t) => { // t: now, or 0 = "none seen yet" (only written if there is no file)
+  if (t && t - fullscreenNoted < 3600e3) return;
+  fullscreenNoted = t;
+  fs.promises.mkdir(DATA_DIR, { recursive: true })
+    .then(() => fs.promises.writeFile(DISPLAY_FILE, JSON.stringify({ lastFullscreen: t }), t ? {} : { flag: 'wx' })).catch(() => {});
+};
+// cursorFixAlways: the player switched it on by hand in the panel
+const CURSOR_FIX = desk.cursorFix !== false && (desk.cursorFixAlways === true || usesFullscreen());
 if (CURSOR_FIX) app.commandLine.appendSwitch('disable-direct-composition');
 
 // ---------------------------------------------------------------- language (window and dialog texts)
 // In the panel: More > Language. "auto" = Windows' language; English if it isn't supported.
 const LANGS = ['tr', 'en', 'de', 'ru', 'zh', 'ja', 'ko'];
 let langPref = STARTUP.lang || 'auto';
+let langChosen = !!STARTUP.lang;
 const sysLocale = () => { try { return app.getSystemLocale() || app.getLocale() || ''; } catch (_) { return ''; } };
 const uiLang = () => {
   const pref = (pstore && pstore.lang) || langPref;
@@ -274,7 +302,6 @@ const TXT_JA_KO = {
 for (const k of Object.keys(TXT)) TXT[k].push(...(TXT_JA_KO[k] || []));
 const T = (key) => { const r = TXT[key]; return r ? r[LANGS.indexOf(uiLang())] || r[0] : key; };
 
-let cache = null; // { key, value }
 let loadedSig = null;   // fingerprint of the settings the game runs with (payload.js sig)
 const payloadLib = require('./tskin/payload.js');
 const sigOf = (store) => payloadLib.sig(payloadLib.buildFrom(store || {}));
@@ -282,14 +309,13 @@ const gameTrOf = (store) => (store.master === false ? null : store.gameTr || nul
 const boot = () => {
   flushStore(); // changes made in the panel a moment ago
   const file = findSettings();
-  const key = file ? file.p + '|' + file.t : '-';
-  if (cache && cache.key === key) return cache.value;
-
-  const store = readSettings(file);
+  const store = firstRead && firstRead.key === fileKey(file) ? firstRead.store : readSettings(file);
+  firstRead = null;
   setLogOn(logWanted(store));
   if (store.desktop) desk = store.desktop;
   else if (!NEW_INSTALL && !settingsBroken) desk = {};
   langPref = store.lang || 'auto';
+  langChosen = !!store.lang;
   if (file) log('settings loaded:', file.p);
   else log('no settings file, using defaults (press F9 in game to open settings)');
 
@@ -304,13 +330,14 @@ const boot = () => {
       payload: JSON.stringify(data),
       sig: payloadLib.sig(data),
       version: VERSION,
-      hint: T('f9hint')
+      hint: T('f9hint'),
+      log: logWanted(store)
     };
   } catch (e) {
     log('could not prepare the add-on:', e.message);
     value = null;
   }
-  cache = { key, value };
+  if (!panel) payloadLib.forget();
   return value;
 };
 
@@ -338,26 +365,76 @@ let pstore = null;     // settings while the panel is open
 let writeTimer = null;
 let changedThisSession = false; // did anything change in the panel during this run
 
-const writeStoreNow = () => {
+// This process also passes the keys you press on to the game, so it must never be busy for long. Each setting is kept as
+// ready-to-write text (a change only makes that one anew), and the file is written in the background.
+let pieces = new Map(); // key -> { value, bytes }
+const storeBytes = () => {
+  const now = new Map();
+  const out = [Buffer.from(`{"app":"tetrio-skin","version":${JSON.stringify(VERSION)},"savedAt":"${new Date().toISOString()}","data":{`)];
+  for (const [k, value] of Object.entries(pstore)) {
+    let p = pieces.get(k);
+    if (!p || p.value !== value) {
+      const text = JSON.stringify(value);
+      if (text === undefined) continue;
+      p = { value, bytes: Buffer.from(JSON.stringify(k) + ':' + text) };
+    }
+    if (now.size) out.push(Buffer.from(','));
+    now.set(k, p);
+    out.push(p.bytes);
+  }
+  pieces = now;
+  out.push(Buffer.from('}}'));
+  return out;
+};
+let writeNo = 0;           // the newest write; an older one still on its way must not replace the file after it
+let writing = null;        // the write in the background
+const writeStoreNow = () => { // at once: before the game reloads or the app closes
   if (!pstore) return;
+  writeNo++;
   try {
     fs.mkdirSync(path.dirname(STORE_FILE), { recursive: true });
     const tmp = STORE_FILE + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify({ app: 'tetrio-skin', version: VERSION, savedAt: new Date().toISOString(), data: pstore }));
+    fs.writeFileSync(tmp, Buffer.concat(storeBytes()));
     fs.renameSync(tmp, STORE_FILE);
+    writing = null;
   } catch (e) {
     log('could not save settings:', e.message);
   }
 };
+const writeStoreSoon = async () => {
+  if (!pstore) return;
+  const no = ++writeNo;
+  const tmp = STORE_FILE + '.tmp' + no;
+  let fh = null;
+  try {
+    const parts = storeBytes();
+    await fs.promises.mkdir(path.dirname(STORE_FILE), { recursive: true });
+    fh = await fs.promises.open(tmp, 'w');
+    for (const b of parts) await fh.writeFile(b);
+    await fh.close();
+    fh = null;
+    if (no === writeNo) fs.renameSync(tmp, STORE_FILE); // nothing can come between the check and this
+    else await fs.promises.unlink(tmp);
+  } catch (e) {
+    log('could not save settings:', e.message);
+    if (fh) await fh.close().catch(() => {});
+    await fs.promises.unlink(tmp).catch(() => {});
+    if (no === writeNo) throw e;
+  }
+};
 const flushStore = () => {
-  if (!writeTimer) return;
+  if (!writeTimer && !writing) return;
   clearTimeout(writeTimer);
   writeTimer = null;
   writeStoreNow();
 };
 const scheduleWrite = () => {
   clearTimeout(writeTimer);
-  writeTimer = setTimeout(() => { writeTimer = null; writeStoreNow(); }, 400);
+  writeTimer = setTimeout(() => {
+    writeTimer = null;
+    const w = writeStoreSoon().then(() => { if (writing === w) writing = null; }, () => { /* flushStore tries again */ });
+    writing = w;
+  }, 400);
 };
 
 const gameWindows = () => BrowserWindow.getAllWindows().filter((w) =>
@@ -468,7 +545,10 @@ const applyChanges = (e, fn) => {
     for (const w of gameWindows()) w.webContents.send('tskin:gametr', gameTrOf(pstore));
   }
   scheduleWrite();
-  panel.webContents.send('tskin:st-changed', changes);
+  // The panel only looks at the new values, and of the sound files only at their names: don't send megabytes back
+  const news = {};
+  for (const [k, c] of Object.entries(changes)) news[k] = !('newValue' in c) ? {} : { newValue: k.startsWith('sfxf_') ? '(file)' : c.newValue };
+  panel.webContents.send('tskin:st-changed', news);
 };
 ipcMain.handle('tskin:st-set', (e, items) => applyChanges(e, () => {
   const changes = {};
@@ -499,6 +579,9 @@ ipcMain.handle('tskin:st-clear', (e) => applyChanges(e, () => {
   try { fs.rmSync(MUSIC_DIR, { recursive: true, force: true }); } catch (_) { /* ignore */ }
   return changes;
 }));
+// What the game would get now, as a fingerprint (the panel's "reload needed" light): worked out here, so that a change of
+// one switch doesn't send every sound file to the panel
+ipcMain.handle('tskin:sig', (e) => (fromPanel(e) ? sigOf(pstore) : null));
 ipcMain.handle('tskin:st-bytes', (e) => (fromPanel(e) ? Buffer.byteLength(JSON.stringify(pstore)) : 0));
 ipcMain.handle('tskin:tabs', (e) => (fromPanel(e) ? gameWindows().map((w) => ({ id: w.id, url: w.webContents.getURL() })) : []));
 ipcMain.handle('tskin:reload', (e, id) => {
@@ -523,7 +606,7 @@ ipcMain.handle('tskin:music-read', (e, id) => {
   const w = BrowserWindow.fromWebContents(e.sender);
   if (!w || !gameWindows().includes(w)) return null;
   const m = MUSIC_KEY.exec('musf_' + String(id));
-  return m ? musicRead(m[1]) : null;
+  return m ? fs.promises.readFile(musicFile(m[1])).catch(() => null) : null; // a match may be running: don't wait for the disk
 });
 ipcMain.handle('tskin:panel-read', (e, href) => {
   if (!fromPanel(e)) return null;
@@ -627,12 +710,15 @@ const openPanel = (parent) => {
   panel.on('closed', () => {
     flushStore();
     const saved = pstore;
-    if (saved && saved.lang) langPref = saved.lang;
+    if (saved && saved.lang) { langPref = saved.lang; langChosen = true; }
     panel = null;
     pstore = null;
+    pieces = new Map();
     focusGame();
     const wins = gameWindows();
-    if (!changedThisSession || !saved || !wins.length || sigOf(saved) === loadedSig) return;
+    const same = !changedThisSession || !saved || !wins.length || sigOf(saved) === loadedSig;
+    payloadLib.forget();
+    if (same) return;
     dialog.showMessageBox(wins[0], {
       type: 'question',
       title: T('app'),
@@ -686,6 +772,7 @@ const askDownload = async (w) => {
     pstore = data;
     writeStoreNow();
     pstore = null;
+    pieces = new Map();
     log('settings taken from', file.p, dropped ? `(${dropped} invalid entries left out)` : '');
     await reloadGame(w);
   } catch (e) {
@@ -704,7 +791,7 @@ const askOnce = async (w) => {
   if (settingsBroken) await dialog.showMessageBox(w, { type: 'warning', title: T('app'), message: T('broken'), detail: T('brokenDetail'), noLink: true });
   if (!panel) await askDownload(w);
   // First run: the settings window opens by itself and asks for the language, then for the two Windows fixes
-  if (w.isDestroyed() || panel || (readSettings(findSettings()).lang && fixesAsked)) return;
+  if (w.isDestroyed() || panel || (langChosen && fixesAsked)) return;
   log('first run: opening the settings window');
   openPanel(w);
 };
@@ -717,6 +804,10 @@ app.on('browser-window-created', (_e, w) => {
     ev.preventDefault();
     openPanel(w);
   });
+  // The settings window alone would keep TETR.IO running in the background: it closes with the game's last window
+  w.on('closed', () => setTimeout(() => {
+    if (panel && !panel.isDestroyed() && !BrowserWindow.getAllWindows().some((x) => x !== panel && !x.isDestroyed())) panel.close();
+  }, 300));
 });
 app.on('before-quit', flushStore);
 
@@ -757,6 +848,25 @@ const folderSignature = (dir) => {
   };
   walk(dir);
   return h.digest('hex');
+};
+
+// The same check without holding anything up (runs after every start; nearly always there is nothing to copy)
+const backupUpToDate = async () => {
+  const list = [];
+  const walk = async (d) => {
+    for (const e of (await fs.promises.readdir(d, { withFileTypes: true })).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      if (e.name === 'log.txt' || e.name === '.signature') continue;
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) await walk(p);
+      else { const st = await fs.promises.stat(p); list.push(path.relative(HERE, p) + ':' + st.size + ':' + Math.round(st.mtimeMs) + ';'); }
+    }
+  };
+  try {
+    await walk(HERE);
+    return crypto.createHash('sha1').update(list.join('')).digest('hex') === await fs.promises.readFile(path.join(BACKUP_DIR, '.signature'), 'utf8');
+  } catch (_) {
+    return false;
+  }
 };
 
 const backupSelf = () => {
@@ -913,7 +1023,13 @@ cp.exec = function (command, ...rest) {
   return nativeExec.call(this, command, ...rest);
 };
 
-app.on('ready', () => setTimeout(backupSelf, 8000));
+app.on('ready', () => setTimeout(() => { backupUpToDate().then((ok) => { if (!ok) backupSelf(); }); }, 8000));
+// Left behind if the app was closed in the middle of a save
+app.on('ready', () => {
+  fs.promises.readdir(DATA_DIR).then((names) => {
+    for (const f of names) if (/^settings\.json\.tmp\d+$/.test(f)) fs.promises.unlink(path.join(DATA_DIR, f)).catch(() => {});
+  }, () => {});
+});
 
 // ---------------------------------------------------------------- fullscreen → copies of the game in Alt+Tab
 // In fullscreen Chromium removes the window's caption style (WS_CAPTION). For a window without it, every focus
@@ -928,6 +1044,7 @@ app.on('ready', () => setTimeout(backupSelf, 8000));
 // handles on stdin and only touches windows whose caption style is missing. The script is written at startup
 // (%APPDATA%\tetrio-desktop\tetrio-skin\win-fix.ps1); the add-on ships no ready-made script.
 // Optional: More > Desktop > "No duplicate game windows in Alt+Tab" (desk.altTabFix).
+const os = require('os');
 const WIN_FIX_FILE = path.join(DATA_DIR, 'win-fix.ps1');
 const WIN_FIX_PS = [
   '$ErrorActionPreference = "SilentlyContinue"',
@@ -982,6 +1099,8 @@ const winFixProc = () => {
     const p = cp.spawn('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', WIN_FIX_FILE], {
       stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true
     });
+    // Starting it takes a second of one core (it compiles the script above): the game goes first
+    try { os.setPriority(p.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch (_) { /* ignore */ }
     let fixed = 0;
     p.stdout.on('data', (d) => {
       const n = (String(d).match(/fixed/g) || []).length;
@@ -1006,8 +1125,21 @@ const winHandle = (w) => {
   return (b.length >= 8 ? b.readBigUInt64LE(0) : BigInt(b.readUInt32LE(0))).toString();
 };
 
+// Back in a window the helper has nothing to do: it is closed after a while (it takes some 60 MB)
+let winFixEnd = null;
+const endWinFixSoon = () => {
+  clearTimeout(winFixEnd);
+  winFixEnd = setTimeout(() => {
+    if (!winFix || BrowserWindow.getAllWindows().some((w) => !w.isDestroyed() && w.isFullScreen())) return;
+    const p = winFix;
+    winFix = null;
+    try { p.stdin.end(); } catch (_) { /* ignore */ }
+  }, 60000);
+};
+
 const fixFullscreenStyle = (w) => {
   try {
+    if (w && w !== panel && !w.isDestroyed() && w.isFullScreen()) noteFullscreen(Date.now());
     if (process.platform !== 'win32' || desk.altTabFix === false || w === panel || !w || w.isDestroyed() || !w.isFullScreen()) return;
     const p = winFixProc();
     if (!p) return;
@@ -1021,6 +1153,7 @@ const unmarkFullscreen = (w) => {
   try {
     if (process.platform !== 'win32' || !w || w.isDestroyed() || !winFix) return;
     winFix.stdin.write('-' + winHandle(w) + '\n');
+    endWinFixSoon();
   } catch (_) { /* ignore */ }
 };
 
@@ -1043,6 +1176,7 @@ app.on('browser-window-created', (_e, w) => {
   w.on('focus', () => fixFullscreenStyle(w)); // cheap: the helper changes the style only when it is missing
   w.webContents.once('did-finish-load', soon); // the game may start in fullscreen (no enter-full-screen event)
 });
+app.on('ready', () => { if (!fs.existsSync(DISPLAY_FILE)) noteFullscreen(0); });
 app.on('will-quit', () => { try { if (winFix) winFix.stdin.end(); } catch (_) { /* ignore */ } });
 
 // ---------------------------------------------------------------- start the real app

@@ -26,6 +26,7 @@
   const build = (code) => {
     exact = new Map();
     lower = new Map();
+    memo.clear();
     const i = CODES.indexOf(code);
     if (i <= 0) return;
     for (const line of String(globalThis.TSKIN_GAMELANG || '').split('\n')) {
@@ -59,18 +60,44 @@
     return null;
   };
 
-  // Texts the game showed that aren't in the list (only on this computer; the panel can copy them for a report)
+  // Texts the game showed that aren't in the list (only on this computer; the panel can copy them for a report).
+  // Asking whether a text is visible makes the browser work out the page's layout, so that waits until the game is idle.
   const missed = new Set();
+  const maybe = new Map(); // text -> element, still to be checked
+  let checking = false;
+  const checkMissed = () => {
+    checking = false;
+    for (const [k, el] of maybe) if (missed.size < 300 && el.isConnected && !skipped(el) && el.offsetParent) missed.add(k);
+    maybe.clear();
+  };
+  const checkSoon = () => {
+    if (checking) return;
+    checking = true;
+    setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(checkMissed, { timeout: 5000 }) : checkMissed()), 1000);
+  };
   const miss = (s, el) => {
+    if (missed.size >= 300 || maybe.size >= 300 || !el || s.length > 1000 || !/[a-z]{3}/i.test(s) || SKIP_TAGS.has(el.tagName)) return;
     const k = norm(s).replace(/\d[\d.,]*/g, '#'); // counters once, not once per number
-    if (missed.size < 300 && k.length < 300 && /[a-z]{3}/i.test(k) && el && !SKIP_TAGS.has(el.tagName) && !skipped(el) && el.offsetParent) missed.add(k);
+    if (k.length >= 300 || missed.has(k)) return;
+    maybe.set(k, el);
+    checkSoon();
   };
 
   const NUM = /\d[\d.,]*\d|\d/g;
-  // English text -> translation, or null
+  // English text -> translation, or null. The same texts come again and again, so the answers are remembered.
+  const memo = new Map();
   const tr = (s) => {
+    if (!/[a-z]{2}/i.test(s)) return null; // timers and numbers: every text in the list has a word in it
+    let t = memo.get(s);
+    if (t === undefined) {
+      t = look(s);
+      if (memo.size >= 2000) memo.clear();
+      if (s.length <= 700) memo.set(s, t);
+    }
+    return t;
+  };
+  const look = (s) => {
     const k = norm(s);
-    if (k.length < 2 && k !== '#') return null;
     if (k.length > 700) return null;
     if (exact.has(k)) return exact.get(k);
     // The game's icon font uses these letters as icons: "<icon> SAVE"
@@ -172,7 +199,12 @@
     if (st) st.remove();
   };
   // The game throws elements away all the time; forget the ones that are gone
-  const forgetGone = () => { if (styled.size > 4000) for (const el of styled.keys()) if (!el.isConnected) styled.delete(el); };
+  let sweepAt = 500;
+  const forgetGone = () => {
+    if (styled.size <= sweepAt) return;
+    for (const el of styled.keys()) if (!el.isConnected) styled.delete(el);
+    sweepAt = Math.max(500, styled.size * 2); // so that it isn't done again for every change
+  };
 
   const OBS = { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS };
   let watching = false; // true while handling something the game has just changed
@@ -210,11 +242,13 @@
     lang = next;
     build(lang);
     missed.clear();
+    maybe.clear();
     if (!started) {
       started = true; // from now on it keeps watching, so that switching off also restores menus shown later
       observer.observe(document, OBS);
       document.addEventListener('tskin:hud-get', sendHud);
       document.addEventListener('tskin:trmiss-get', () => {
+        checkMissed();
         let own = [];
         const got = (e) => { try { own = JSON.parse(e.detail); } catch (_) { /* ignore */ } };
         document.addEventListener('tskin:hudmiss', got);

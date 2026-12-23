@@ -412,7 +412,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
     checkPendingSoon();
   }
 });
-const currentSig = async () => TSkinPayload.sig(await TSkinPayload.build((keys) => chrome.storage.local.get(keys)));
+const currentSig = async () => (window.tskinDesktop ? window.tskinDesktop.sig() : TSkinPayload.sig(await TSkinPayload.build((keys) => chrome.storage.local.get(keys))));
 let pendingTimer = 0;
 function checkPendingSoon() {
   clearTimeout(pendingTimer);

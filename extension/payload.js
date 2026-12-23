@@ -201,7 +201,17 @@
   // Short fingerprint of what the game gets. The game page stores the one it was loaded with (loadedSig); the panel
   // compares it with the current settings to know whether a reload is needed.
   const sig = (data) => {
-    const s = JSON.stringify(data, (k, v) => (k === 'lang' ? undefined : v)); // the language needs no reload
+    const used = new Map();
+    const s = JSON.stringify(data, (k, v) => {
+      if (k === 'lang') return undefined; // the language needs no reload
+      if (typeof v !== 'string' || v.length < 1000) return v;
+      if (!used.has(v)) used.set(v, known.get(v) || hash(v));
+      return used.get(v);
+    });
+    known = used;
+    return hash(s);
+  };
+  const hash = (s) => {
     let a = 0xdeadbeef, b = 0x41c6ce57;
     for (let i = 0; i < s.length; i++) {
       const c = s.charCodeAt(i);
@@ -210,8 +220,11 @@
     }
     return (a >>> 0).toString(36) + '-' + (b >>> 0).toString(36) + '-' + s.length.toString(36);
   };
+  // Pictures and sounds are megabytes and rarely change: the fingerprints of those in the last call are remembered
+  let known = new Map();
+  const forget = () => { known = new Map(); };
 
-  const api = { build, buildFrom, sig, fadeColors, FADE_DEFAULT, KEYS };
+  const api = { build, buildFrom, sig, forget, fadeColors, FADE_DEFAULT, KEYS };
   if (typeof module === 'object' && module && module.exports) module.exports = api; // desktop (Node require)
   else globalThis.TSkinPayload = api; // browser extension (content script)
 })();

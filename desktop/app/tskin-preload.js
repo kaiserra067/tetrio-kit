@@ -21,14 +21,27 @@
     });
     mo.observe(document, { childList: true });
   };
-  const send = () => whenRoot(() => document.dispatchEvent(new CustomEvent('tskin:data', { detail: boot.payload })));
+  const send = () => whenRoot(() => {
+    const detail = boot.payload;
+    boot.payload = null; // megabytes of pictures and sounds: not needed twice
+    if (detail) document.dispatchEvent(new CustomEvent('tskin:data', { detail }));
+  });
   document.addEventListener('tskin:request', send);
 
   // The game's own language (gamelang.js). Its globals go into "box", not into the game's window.
   try {
-    const box = {};
-    new Function('globalThis', 'chrome', boot.gameLang + '\n//# sourceURL=tetrio-skin/gamelang.js')(box, undefined);
-    const set = (v) => { try { box.TSkinGameLang.set(v); } catch (e) { log('game language failed: ' + e.message); } };
+    let box = null;
+    const set = (v) => {
+      if (!box && !(v && v.on)) return; // off: the word lists aren't even loaded
+      try {
+        if (!box) {
+          box = {};
+          new Function('globalThis', 'chrome', boot.gameLang + '\n//# sourceURL=tetrio-skin/gamelang.js')(box, undefined);
+          boot.gameLang = null;
+        }
+        box.TSkinGameLang.set(v);
+      } catch (e) { log('game language failed: ' + e.message); }
+    };
     whenRoot(() => set(boot.gameTr));
     ipcRenderer.on('tskin:gametr', (_e, v) => set(v)); // changed in the panel
   } catch (e) {
@@ -47,6 +60,7 @@
 
   try {
     (0, eval)(boot.inject + '\n//# sourceURL=tetrio-skin/inject.js'); // run in the page's global scope
+    boot.inject = null;
     log('add-on loaded, version ' + boot.version);
   } catch (e) {
     log('inject.js failed: ' + e.message);
@@ -71,6 +85,7 @@
   } catch (_) { /* ignore */ }
 
   // To check it works: write the counters to the log after a while
+  if (!boot.log) return;
   const dump = (when) => {
     try { log(when + ' counters: ' + JSON.stringify(window.__tskin && window.__tskin.stats)); } catch (_) { /* ignore */ }
   };

@@ -176,11 +176,12 @@ The zip contains no program or script, but the add-on creates two small files it
 
 | File | When | What it does | Turn it off |
 |---|---|---|---|
-| `win-fix.ps1` | Only with *No duplicate game windows in Alt+Tab* on, from the first fullscreen until TETR.IO closes | Runs in a hidden PowerShell with `-ExecutionPolicy Bypass` (for this file only) and corrects one style bit of TETR.IO's own window | F9 → More → Desktop, or say no on the first start |
+| `win-fix.ps1` | Only with *No duplicate game windows in Alt+Tab* on, from fullscreen until a minute after you leave it | Runs in a hidden PowerShell with `-ExecutionPolicy Bypass` (for this file only) and corrects one style bit of TETR.IO's own window | F9 → More → Desktop, or say no on the first start |
 | `task.cmd` | When TETR.IO updates itself, or when you press *Uninstall add-on* | Waits for TETR.IO to close, lets the update install, puts the add-on back (or removes it), starts TETR.IO, deletes itself | F9 → More → *Reinstall the add-on after TETR.IO updates* |
 
 *Prevent cursor freeze in fullscreen* starts TETR.IO with Chromium's `--disable-direct-composition`, which can
-add a little latency on some PCs. New installs are asked about both fixes on the first start.
+add a little latency on some PCs. So it is only used if you played in fullscreen within the last two weeks (or switch it on
+by hand). New installs are asked about both fixes on the first start.
 
 ## Repository layout
 

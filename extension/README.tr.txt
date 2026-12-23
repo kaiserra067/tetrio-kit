@@ -205,6 +205,8 @@ Ayarlar (F9): oyundayken F9'a bas; Brave'deki eklenti panelinin aynısı ayrı b
   durumun oluştuğu tam ekran modu olmadan çalıştırabilir (Chromium: --disable-direct-composition); bazı
   bilgisayarlarda gecikmeyi biraz artırabilir. Yeni kurulumda ilk açılışta sorulur.
   F9 > Diğer > Masaüstü > "Tam ekranda imleç donmasını önle" ile değiştirilebilir (TETR.IO'yu kapatıp açınca geçerli olur).
+  1.14.1'den beri yalnızca son iki haftada tam ekranda oynadıysan kullanılır: pencerede imleç donmaz ve kareler
+  ekrana onsuz daha hızlı ulaşır. Her zaman kullanmak için kapatıp yeniden aç.
   Alt+Tab'de TETR.IO kopyaları: tam ekranda Windows 11'in Alt+Tab listesi oyun penceresinin kopyalarıyla
   dolabiliyordu (oyuna her geri dönüşte, maç başı/sonu ve sıra beklerken başlık her değiştiğinde bir tane
   daha; ancak Gezgin yeniden başlayınca gidiyordu). Eklenti bunu önleyebilir (ilk

@@ -69,6 +69,7 @@
   // the "Desktop" section shows).
   window.tskinDesktop = {
     info: () => info,
+    sig: () => ipcRenderer.invoke('tskin:sig'),
     saveFile: (name, text) => ipcRenderer.invoke('tskin:save-file', String(name), String(text)),
     open: (what) => ipcRenderer.invoke('tskin:open', String(what)),
     uninstall: () => ipcRenderer.invoke('tskin:uninstall')

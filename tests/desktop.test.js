@@ -32,13 +32,14 @@ w.emit('focus');
 process.stdout.write(JSON.stringify({ cursorFix: app.commandLine.list.includes('disable-direct-composition'), altTabFix: started.includes('powershell.exe') }));
 process.exit(0);
 `;
-const start = (settings) => {
+const start = (settings, others = {}) => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rakit-'));
   try {
     if (settings != null) {
       fs.mkdirSync(path.join(home, 'tetrio-skin'));
       fs.writeFileSync(path.join(home, 'tetrio-skin', 'settings.json'), settings);
     }
+    for (const [f, v] of Object.entries(others)) fs.writeFileSync(path.join(home, f), JSON.stringify(v));
     const r = spawnSync(process.execPath, ['-e', RUN, MAIN, home], { encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
     return { ...JSON.parse(r.stdout), files: fs.existsSync(path.join(home, 'tetrio-skin')) ? fs.readdirSync(path.join(home, 'tetrio-skin')) : [] };
@@ -68,4 +69,15 @@ test('Windows fixes: off with a damaged settings file, which is kept', () => {
   assert.equal(r.cursorFix, false);
   assert.equal(r.altTabFix, false);
   assert.ok(r.files.includes('settings.broken.json'));
+});
+
+test('cursor fix: only for people who play in fullscreen, or switched it on by hand', () => {
+  const day = 864e5;
+  const run = (desktop, lastFullscreen, config = {}) => start(file({ lang: 'tr', desktop }), { 'tetrio-skin/display.json': { lastFullscreen }, 'config.json': config }).cursorFix;
+  assert.equal(run({ cursorFix: true }, 0), false);
+  assert.equal(run({ cursorFix: true }, Date.now() - 3 * day), true);
+  assert.equal(run({ cursorFix: true }, Date.now() - 30 * day), false);
+  assert.equal(run({ cursorFix: true }, 0, { 'window-fullscreen': true }), true);
+  assert.equal(run({ cursorFix: true, cursorFixAlways: true }, 0), true);
+  assert.equal(run({ cursorFix: false }, Date.now(), { 'window-fullscreen': true }), false);
 });

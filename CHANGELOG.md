@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.14.2
+
+- Translation inside a match: texts with letters such as Ş or İ left their old versions on the graphics card each time they changed.
+  Memory went up by several GB during long matches. Texts are now updated in place, and old versions are let go.
+- Desktop: closing the game with the settings window open no longer leaves TETR.IO running in the background.
+
+## 1.14.1
+
+Performance only; nothing looks or sounds different.
+
+- *Color by height* costs almost nothing in frames where no block has moved, and creates no garbage for the engine to clean up.
+- Translation: no forced page layouts and no search through the whole page during a match any more; new letters are drawn
+  2.5 times faster and sent to the graphics card together.
+- Desktop: settings are saved in the background, and a change only rewrites what changed. Before, every change stopped the
+  process that passes your keys on to the game.
+- Desktop: *Prevent cursor freeze in fullscreen* adds an extra copy to every frame, also in a window, where it isn't needed. It is
+  now only used if you play in fullscreen (within the last two weeks), or if you switch it on by hand.
+- Desktop: the Alt+Tab helper starts with low priority and closes a minute after you leave fullscreen.
+- Less memory: files are let go once they are loaded, and the same sound under two names is kept once.
+- An FPS limit equal to the game's own limit no longer halves the frame rate on some monitors.
+
 ## 1.14.0
 
 New name: **RA Kit for TETR.IO** (formerly TETR.IO Kit). Your settings stay.

@@ -78,7 +78,7 @@
     const c = document.createElement('canvas');
     c.width = img.naturalWidth;
     c.height = img.naturalHeight;
-    return [c, c.getContext('2d')];
+    return [c, c.getContext('2d', { willReadFrequently: true })]; // pixels are read back: keep it off the graphics card
   };
 
   // Turns a canvas into a PNG blob and returns its URL (faster than toDataURL, no base64 copy)
@@ -119,7 +119,7 @@
     const b = cell2 && cell2 !== cell ? await loadOriginal(cell2) : a;
     const c = document.createElement('canvas');
     c.width = c.height = GRID_SHEET;
-    const ctx = c.getContext('2d');
+    const ctx = c.getContext('2d', { willReadFrequently: true });
     GRID_POS.forEach((y, j) => GRID_POS.forEach((x, i) => {
       if (a.naturalWidth === GRID_CELL * 2) ctx.drawImage(a, i % 2 * GRID_CELL, j % 2 * GRID_CELL, GRID_CELL, GRID_CELL, x, y, GRID_CELL, GRID_CELL);
       else ctx.drawImage((i + j) % 2 ? b : a, x, y, GRID_CELL, GRID_CELL);
@@ -137,7 +137,7 @@
       const c = document.createElement('canvas');
       c.width = src.naturalWidth || src.width;
       c.height = src.naturalHeight || src.height;
-      const ctx = c.getContext('2d');
+      const ctx = c.getContext('2d', { willReadFrequently: true });
       ctx.globalAlpha = k;
       ctx.drawImage(src, 0, 0);
       if (g && g.color) {
@@ -186,13 +186,21 @@
   const themeZenith = (ctx, c) => {
     if (c.width < 4083 || c.height < 2179) return; // another picture from the same folder
     const rgb = (hex) => [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16));
-    const paint = (r, [a, b], fn) => {
-      const w = Math.max(1, Math.min(r[2], c.width - r[0])), h = Math.max(1, Math.min(r[3], c.height - r[1]));
-      const from = rgb(a), to = rgb(b);
-      mapRect(ctx, c, r, (p, k) => { const t = Math.floor(k / 4 / w) / h; for (let n = 0; n < 3; n++) p[k + n] = fn(p[k + n], from[n] + (to[n] - from[n]) * t); });
+    // Millions of pixels: the color is worked out once per row
+    const paint = ([x, y, rw, rh], [a, b], multiply) => {
+      const w = Math.min(rw, c.width - x), h = Math.min(rh, c.height - y);
+      if (w <= 0 || h <= 0) return;
+      const from = rgb(a), to = rgb(b), data = ctx.getImageData(x, y, w, h), p = data.data;
+      for (let row = 0, i = 0; row < h; row++) {
+        const [r, g, bl] = from.map((v, n) => v + (to[n] - v) * (row / h));
+        const end = i + w * 4;
+        if (multiply) for (; i < end; i += 4) { p[i] = p[i] * r / 255; p[i + 1] = p[i + 1] * g / 255; p[i + 2] = p[i + 2] * bl / 255; }
+        else for (; i < end; i += 4) { p[i] = r; p[i + 1] = g; p[i + 2] = bl; }
+      }
+      ctx.putImageData(data, x, y);
     };
-    for (const r of BORDER_RECTS_ZENITH) paint(r, theme.frame, (v, own) => v * own / 255);
-    for (const r of BG_RECTS_ZENITH) paint(r, theme.bg, (v, own) => own);
+    for (const r of BORDER_RECTS_ZENITH) paint(r, theme.frame, true);
+    for (const r of BG_RECTS_ZENITH) paint(r, theme.bg, false);
   };
 
   // Board image: paints the frame areas black and/or changes the background (transparency kept):
@@ -310,8 +318,9 @@
     return canvasUrl(c);
   });
 
-  const isOurs = (url) => RE.test(url) || RE_BG.test(url) || RE_GRID.test(url) ||
-    RE_BOARD_GENERIC.test(url) || RE_BOARD_FROSTY.test(url) || RE_BOARD_ZENITH.test(url) || RE_QUEUE.test(url) || RE_SNOWCAPS.test(url);
+  // (Every image the page loads comes through here; data: URLs can be megabytes long, so the quick checks come first.)
+  const isOurs = (url) => url.length < 2048 && url.includes('/res/') && (RE.test(url) || RE_BG.test(url) || RE_GRID.test(url) ||
+    RE_BOARD_GENERIC.test(url) || RE_BOARD_FROSTY.test(url) || RE_BOARD_ZENITH.test(url) || RE_QUEUE.test(url) || RE_SNOWCAPS.test(url));
 
   // returns a string (now), Promise<string> (shortly) or null (leave it alone)
   const replacementFor = (url) => {
@@ -596,38 +605,77 @@
     return made.get(key);
   };
 
-  // Distance between two rows: the usual gap between the heights in use, about one block
-  const rowStep = (ys, block) => {
-    const sorted = [...ys].sort((a, b) => a - b);
-    const gaps = sorted.slice(1).map((y, i) => y - sorted[i]).filter((g) => g > block * 0.7 && g < block * 1.4).sort((a, b) => a - b);
-    return gaps.length ? gaps[gaps.length >> 1] : block;
+  // This runs for every board in every frame, so it creates no objects: these lists are used again and again.
+  // Puts v into a sorted list of n numbers; returns the new n
+  const insert = (list, n, v, once) => {
+    let i = n;
+    while (i > 0 && list[i - 1] > v) i--;
+    if (once && i > 0 && list[i - 1] === v) return n;
+    for (let k = n; k > i; k--) list[k] = list[k - 1];
+    list[i] = v;
+    return n + 1;
+  };
+  const rowYs = [], rowGaps = [], fadeBlocks = [];
+  // Distance between two rows: the usual gap between the heights in use (the first n of rowYs), about one block
+  const rowStep = (n, block) => {
+    let gaps = 0;
+    for (let i = 1; i < n; i++) {
+      const g = rowYs[i] - rowYs[i - 1];
+      if (g > block * 0.7 && g < block * 1.4) gaps = insert(rowGaps, gaps, g, false);
+    }
+    return gaps ? rowGaps[gaps >> 1] : block;
   };
 
   const fadeState = new WeakMap(); // sprite -> { from: the game's texture, set: ours, row }
-  const paintFade = (layer) => {
-    const blocks = [], ys = new Set();
-    let bottom = -Infinity; // the lowest block is in the bottom row: garbage always comes in there
-    for (const s of layer.children) {
-      if (!s.__mino || !s.texture || isSnowcap(s)) continue;
-      ys.add(Math.round(s.y * 100) / 100);
-      if (s.y > bottom) bottom = s.y;
-      if (fades(s.__mino)) blocks.push(s);
+  // seen: what the layer looked like after the last time (watchLayer). Most frames nothing has moved: then it ends here.
+  const unchanged = (kids, seen) => {
+    const n = kids.length, { sprites, ys, textures, tags } = seen;
+    if (n !== seen.n) return false;
+    for (let i = 0; i < n; i++) {
+      const s = kids[i];
+      if (s !== sprites[i] || s.y !== ys[i] || s.texture !== textures[i] || s.__mino !== tags[i]) return false;
     }
-    if (!blocks.length) return;
-    const step = rowStep(ys, blocks[0].height);
-    if (!(step > 0)) return;
-    for (const s of blocks) {
+    return !seen.first || seen.first.height === seen.height;
+  };
+  const paintFade = (layer, seen) => {
+    const kids = layer.children;
+    if (unchanged(kids, seen)) return;
+    seen.n = -1;
+    let count = 0, rows = 0, done = true;
+    let bottom = -Infinity; // the lowest block is in the bottom row: garbage always comes in there
+    for (let i = 0; i < kids.length; i++) {
+      const s = kids[i];
+      if (!s.__mino || !s.texture || isSnowcap(s)) continue;
+      const y = s.y;
+      rows = insert(rowYs, rows, Math.round(y * 100) / 100, true);
+      if (y > bottom) bottom = y;
+      if (fades(s.__mino)) fadeBlocks[count++] = s;
+    }
+    seen.first = count ? fadeBlocks[0] : null;
+    seen.height = count ? seen.first.height : 0;
+    const step = count ? rowStep(rows, seen.height) : 0;
+    for (let i = 0; i < count; i++) {
+      const s = fadeBlocks[i];
+      fadeBlocks[i] = null; // don't keep blocks of finished matches in memory
+      if (!(step > 0)) continue;
       const row = Math.min(gbFade.length - 1, Math.max(0, Math.round((bottom - s.y) / step)));
       let st = fadeState.get(s);
       if (!st) fadeState.set(s, st = { from: null, set: null, row: -1 });
-      if (s.texture !== st.set) { st.from = fadeSource.get(s.texture) || s.texture; st.row = -1; } // new, or changed by the game
+      const now = s.texture;
+      if (now !== st.set) { st.from = fadeSource.get(now) || now; st.row = -1; } // new, or changed by the game
       if (st.row === row) continue;
       const all = fadeTextures(st.from, s.__mino === 'gbd');
-      if (!all) continue;
+      if (!all) { done = false; continue; } // the picture isn't loaded yet: look again in the next frame
       st.row = row;
       st.set = s.texture = all[row];
       stats.fade++;
     }
+    if (!done) return;
+    const n = kids.length, { sprites, ys, textures, tags } = seen;
+    sprites.length = ys.length = textures.length = tags.length = n;
+    for (let i = 0; i < n; i++) { const s = kids[i]; sprites[i] = s; ys[i] = s.y; textures[i] = s.texture; tags[i] = s.__mino; }
+    if (count) seen.height = seen.first.height;
+    seen.n = n;
   };
 
   // The layer is known once the game has added the block to it, right after tagging it
@@ -641,9 +689,10 @@
     const update = layer.updateTransform;
     if (fadeLayers.has(layer) || typeof update !== 'function') return;
     fadeLayers.add(layer);
+    const seen = { n: -1, first: null, height: 0, sprites: [], ys: [], textures: [], tags: [] };
     layer.updateTransform = function () {
       try {
-        paintFade(this);
+        paintFade(this, seen);
       } catch (e) {
         this.updateTransform = update; // leave this board alone
         WARN('garbage color by height:', e);
@@ -791,39 +840,66 @@
   // also the name of a player shown on the page stays as it is (the page is asked at most once a second).
   const NAMES_AT = '.usernamelike,[data-username],[class*="_username"],[id*="username"]:not([id^="config"]),.leagueplayer_name,' +
     '#pair_name_p1,#pair_name_p2,#scoreslide_leader_name,.multilog_player';
-  let names = new Set(), namesAt = -1e9;
+  // Looking for the names goes through the whole page. Only the very first time is it done on the spot; later the list is
+  // renewed while the game is idle, and if a label turns out to be a name (or no longer one) the texts are drawn again.
+  let names = new Set(), namesAt = -1e9, namesAsked = false;
+  const whenIdle = (f, timeout) => (window.requestIdleCallback ? requestIdleCallback(f, { timeout }) : setTimeout(f, 50));
+  const readNames = () => {
+    const old = names, first = namesAt < 0;
+    namesAt = performance.now();
+    names = new Set();
+    for (const el of document.querySelectorAll(NAMES_AT)) {
+      for (const s of [el.textContent, el.getAttribute('data-username')]) if (s && s.length < 60) names.add(s.trim().toUpperCase());
+    }
+    if (!hud || first) return;
+    for (const [a, b] of [[old, names], [names, old]]) for (const n of a) if (!b.has(n) && hud.has(n)) { redrawHud(); return; }
+  };
   const isPlayerName = (k) => {
     if (!/^[A-Z0-9_-]{3,16}$/.test(k)) return false;
-    const now = performance.now();
-    if (now - namesAt > 1000) {
-      namesAt = now;
-      names = new Set();
-      for (const el of document.querySelectorAll(NAMES_AT)) {
-        for (const s of [el.textContent, el.getAttribute('data-username')]) if (s && s.length < 60) names.add(s.trim().toUpperCase());
-      }
+    if (namesAt < 0) readNames();
+    else if (!namesAsked && performance.now() - namesAt > 1000) {
+      namesAsked = true;
+      whenIdle(() => { namesAsked = false; try { readNames(); } catch (e) { WARN('could not read the names:', e); } }, 1000);
     }
     return names.has(k);
   };
 
-  const hudTr = (text) => {
-    if (!hud || typeof text !== 'string' || text.length > 80 || !/[A-Z]{2}/i.test(text)) return null;
+  const WORDY = /[A-Z]{2}/i;
+  const hudMemo = new Map(); // text -> { k, t: translation or null, word: is the whole text one label? }
+  const hudLook = (text) => {
+    let r = hudMemo.get(text);
+    if (r) return r;
     const k = text.replace(/\s+/g, ' ').trim().toUpperCase();
     let t = hud.get(k);
-    if (t != null && isPlayerName(k)) return null;
-    if (t == null) {
+    const word = t != null;
+    if (!word) {
       const nums = k.match(/\d[\d.,]*\d|\d/g);
       const p = nums && hud.get(k.replace(/\d[\d.,]*\d|\d/g, '#'));
       if (p) t = p.replace(/#/g, () => nums.shift());
     }
-    if (t == null) { if (hudMissed.size < 300 && /[A-Z]{3}/.test(k) && !isPlayerName(k)) hudMissed.add(k.replace(/\d[\d.,]*/g, '#')); return null; }
-    return /^\s*/.exec(text)[0] + t + /\s*$/.exec(text)[0];
+    r = { k, t: t == null ? null : /^\s*/.exec(text)[0] + t + /\s*$/.exec(text)[0], word };
+    if (hudMemo.size >= 500) hudMemo.clear();
+    hudMemo.set(text, r);
+    return r;
+  };
+  const hudTr = (text) => {
+    if (!hud || text.length > 80) return null; // only called with text that has a word in it (WORDY)
+    const { k, t, word } = hudLook(text);
+    if (t != null) return word && isPlayerName(k) ? null : t;
+    if (hudMissed.size < 300 && !hudMissed.has(k) && /[A-Z]{3}/.test(k) && !isPlayerName(k)) hudMissed.add(k.replace(/\d[\d.,]*/g, '#'));
+    return null;
   };
 
-  // Distance (px) to the nearest pixel where on[i] is 1 (Felzenszwalb & Huttenlocher)
-  const distances = (on, w, h) => {
-    const INF = 1e9, g = new Float64Array(w * h);
-    for (let i = 0; i < g.length; i++) g[i] = on[i] ? 0 : INF;
-    const n = Math.max(w, h), f = new Float64Array(n), d = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1);
+  const CELL_W = 64, CELL_H = 72, UP = 3; // cell size at the game's font size; drawn 3x larger first
+  const IN_W = CELL_W * UP, IN_H = CELL_H * UP;
+  // Distance (px of the large drawing) from the middle of each cell pixel to the nearest pixel where px's alpha is over 127
+  // (or not over it, with ink = false). Felzenszwalb & Huttenlocher; only the rows that are used are finished.
+  let edt = null; // working memory, made once
+  const distances = (px, ink, out) => {
+    const INF = 1e9, n = Math.max(IN_W, IN_H);
+    if (!edt) edt = { g: new Float64Array(IN_W * IN_H), f: new Float64Array(n), d: new Float64Array(n), v: new Int32Array(n), z: new Float64Array(n + 1) };
+    const { g, f, d, v, z } = edt;
+    for (let i = 0; i < g.length; i++) g[i] = px[i * 4 + 3] > 127 === ink ? 0 : INF;
     const line = (start, step, len) => {
       for (let i = 0; i < len; i++) f[i] = g[start + i * step];
       let k = 0; v[0] = 0; z[0] = -INF; z[1] = INF;
@@ -833,14 +909,15 @@
         v[++k] = q; z[k] = s; z[k + 1] = INF;
       }
       for (let q = 0, j = 0; q < len; q++) { while (z[j + 1] < q) j++; d[q] = (q - v[j]) * (q - v[j]) + f[v[j]]; }
-      for (let i = 0; i < len; i++) g[start + i * step] = d[i];
     };
-    for (let x = 0; x < w; x++) line(x, w, h);
-    for (let y = 0; y < h; y++) line(y * w, 1, w);
-    return g.map(Math.sqrt);
+    for (let x = 0; x < IN_W; x++) { line(x, IN_W, IN_H); for (let y = 0; y < IN_H; y++) g[x + y * IN_W] = d[y]; }
+    for (let cy = 0; cy < CELL_H; cy++) {
+      line((cy * UP + 1) * IN_W, 1, IN_W);
+      for (let cx = 0; cx < CELL_W; cx++) out[cy * CELL_W + cx] = Math.sqrt(d[cx * UP + 1]);
+    }
+    return out;
   };
 
-  const CELL_W = 64, CELL_H = 72, UP = 3; // cell size at the game's font size; drawn 3x larger first
   const CAP = 40, TOP = 18;                             // capital height in the game's font; room above it for accents
   const SYSTEM = '"Bahnschrift","DIN Alternate","Segoe UI",Arial,sans-serif';
   const ASIAN = {
@@ -870,7 +947,7 @@
           const base = new b.constructor(canvas, { mipmap: b.mipmap, scaleMode: b.scaleMode, wrapMode: b.wrapMode, alphaMode: b.alphaMode });
           pages.set(no, { id: no, file: 'tskin' + no });
           font.fontTextures.set(`p${no}.sdf.master`, new tex.constructor(base));
-          return { base, ctx: canvas.getContext('2d') };
+          return { base, ctx: canvas.getContext('2d'), fresh: false };
         };
         s = { chars, cols, rows, addSheet, sheets: [], work: work.getContext('2d', { willReadFrequently: true }), codes: new Map(), spread: font.sdfSpread || 3.5 };
       }
@@ -916,7 +993,11 @@
     return [-X, c.measureText(ch).width + 1];
   };
 
-  const hudCode = (s, ch) => {
+  // A changed picture has to go to the graphics card as a whole: once for all new letters together, not once per letter
+  const sendLetters = (s) => { for (const sheet of s.sheets) if (sheet && sheet.fresh) { sheet.fresh = false; sheet.base.update(); } };
+
+  const toInk = new Float64Array(CELL_W * CELL_H), toEmpty = new Float64Array(CELL_W * CELL_H);
+  const hudCode = (s, ch) => { // call sendLetters afterwards
     const key = letterKey(ch);
     if (s.codes.has(key)) return s.codes.get(key);
     const n = s.codes.size, per = s.cols * s.rows, no = Math.floor(n / per);
@@ -924,20 +1005,17 @@
     const x = n % per % s.cols * CELL_W, y = Math.floor(n % per / s.cols) * CELL_H;
     const sheet = s.sheets[no] || (s.sheets[no] = s.addSheet(no + 1));
     const [left, advance] = drawLetter(s.work, ch, s);
-    const w = CELL_W * UP, h = CELL_H * UP;
-    const px = s.work.getImageData(0, 0, w, h).data;
-    const inside = new Uint8Array(w * h), outside = new Uint8Array(w * h);
-    for (let i = 0; i < inside.length; i++) { inside[i] = px[i * 4 + 3] > 127 ? 1 : 0; outside[i] = 1 - inside[i]; }
-    const toInk = distances(inside, w, h), toEmpty = distances(outside, w, h);
+    const px = s.work.getImageData(0, 0, IN_W, IN_H).data;
+    distances(px, true, toInk);
+    distances(px, false, toEmpty);
     const out = sheet.ctx.createImageData(CELL_W, CELL_H);
-    for (let cy = 0; cy < CELL_H; cy++) for (let cx = 0; cx < CELL_W; cx++) {
-      const i = (cy * UP + 1) * w + cx * UP + 1, o = (cy * CELL_W + cx) * 4;
-      const dist = (toEmpty[i] - toInk[i]) / UP;
+    for (let i = 0; i < toInk.length; i++) {
+      const o = i * 4, dist = (toEmpty[i] - toInk[i]) / UP;
       out.data[o] = out.data[o + 1] = out.data[o + 2] = 255;
       out.data[o + 3] = Math.max(0, Math.min(254, 127.5 + dist * 127.5 / s.spread));
     }
     sheet.ctx.putImageData(out, x, y);
-    sheet.base.update();
+    sheet.fresh = true;
     const code = String.fromCharCode(0xe000 + n);
     s.chars.set(code, { id: 0xe000 + n, x, y, width: CELL_W, height: CELL_H, xoffset: left, yoffset: -TOP, xadvance: advance, page: no + 1, chnl: 0 });
     s.codes.set(key, code);
@@ -956,6 +1034,7 @@
       if (c == null) return null;
       out += c;
     }
+    sendLetters(s);
     return out;
   };
 
@@ -965,23 +1044,53 @@
     const words = hud, s = hudFont && hud && hudSheet(hudFont);
     if (!s) return;
     const todo = [...new Set([...hud.values()].join(''))].filter((ch) => ch.charCodeAt(0) >= 127 && !s.codes.has(letterKey(ch)));
-    const idle = window.requestIdleCallback ? (f) => requestIdleCallback(f, { timeout: 2000 }) : (f) => setTimeout(f, 50);
-    const next = () => {
-      if (hud !== words || !todo.length) return;
-      try { hudCode(s, todo.pop()); } catch (e) { WARN('could not draw a letter:', e); return; }
-      idle(next);
+    const next = (when) => {
+      if (hud !== words || !todo.length) { sendLetters(s); return; }
+      if (when && when.didTimeout && inMatch()) { setTimeout(() => whenIdle(next, 2000), 1000); return; } // busy playing: later
+      try {
+        do hudCode(s, todo.pop()); while (todo.length && when && when.timeRemaining() > 4);
+      } catch (e) { WARN('could not draw a letter:', e); sendLetters(s); return; }
+      whenIdle(next, 2000);
     };
-    idle(next);
+    whenIdle(next, 2000);
   };
 
   const hudSeen = new WeakSet();
-  const hudDrawn = new WeakSet(); // showing a translation now
+  const hudDrawn = new WeakMap(); // text object -> the translation it shows now
   const hudPages = new WeakSet(); // had letters from our picture
+  let hudSweep = 1000;
   const hudRemember = (obj) => {
     if (hudSeen.has(obj)) return;
     hudSeen.add(obj);
     hudShown.add(new WeakRef(obj));
-    if (hudShown.size > 3000) for (const r of hudShown) if (!r.deref()) hudShown.delete(r);
+    if (hudShown.size > hudSweep) {
+      for (const r of hudShown) { const t = r.deref(); if (!t || t._destroyed) hudShown.delete(r); }
+      hudSweep = Math.max(1000, hudShown.size * 2); // so that it isn't done again for every new text
+    }
+  };
+
+  // A text is made of one mesh per picture of letters. Does it have exactly the ones this string needs?
+  const samePages = (obj, text) => {
+    const have = obj._meshes, chars = obj._options.font.fontData.chars;
+    if (!have || !have.size) return false;
+    let first = -1, more = null; // nearly always one or two pictures
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (ch === '\f') { i++; continue; } // the game's size codes: the next character isn't drawn
+      if (ch === '\n') continue;
+      const c = chars.get(ch) || chars.get('\0');
+      if (!c || c.page === first || (more && more.has(c.page))) continue;
+      if (!have.has(c.page)) return false;
+      if (first === -1) first = c.page; else (more || (more = new Set())).add(c.page);
+    }
+    return have.size === (first === -1 ? 0 : 1) + (more ? more.size : 0);
+  };
+  // regenerateText only takes the old meshes off the screen: PIXI keeps their geometry on the graphics card until the page
+  // is reloaded, unless it is told to let go. (Only the geometry: if the game still holds a mesh it stays usable.)
+  const geometries = (obj) => {
+    const all = new Set();
+    for (const map of [obj._meshes, obj._shadowMeshes]) if (map) for (const m of map.values()) if (m && m.geometry) all.add(m.geometry);
+    return all;
   };
 
   const patchHudProto = (obj) => {
@@ -995,20 +1104,31 @@
     if (typeof updateText !== 'function') return false;
     const wrap = (orig) => function () {
       const src = this._text;
-      let t = null, run = orig;
+      const wordy = typeof src === 'string' && WORDY.test(src);
+      // Numbers (timers, scores) change all the time: straight to the game's own code
+      if (!wordy && !hudDrawn.has(this) && !hudPages.has(this)) return orig.apply(this, arguments);
+      let t = null, run = orig, old = null;
       try {
-        t = hudFor(this, src);
-        if (t != null || (typeof src === 'string' && /[A-Z]{2}/i.test(src))) hudRemember(this);
-        if (t != null || hudDrawn.has(this)) {
+        t = wordy ? hudFor(this, src) : null;
+        if (wordy) hudRemember(this);
+        // (Moving texts are laid out again in every frame with the same words: then the finished layout is still right)
+        if ((t != null || hudDrawn.has(this)) && hudDrawn.get(this) !== t) {
           this._options._cache = null;
-          if (t != null) hudDrawn.add(this); else hudDrawn.delete(this);
+          if (t != null) hudDrawn.set(this, t); else hudDrawn.delete(this);
         }
-        // updateText can't add the pieces for a second picture of letters
-        if (t != null && /[\ue000-\uf8ff]/.test(t)) hudPages.add(this);
-        if (hudPages.has(this)) run = regenerateText;
+        // updateText can't add or take away the piece for a second picture of letters. Only then is the text built anew:
+        // that makes new meshes every time.
+        const ours = t != null && /[\ue000-\uf8ff]/.test(t);
+        if ((ours || hudPages.has(this)) && !samePages(this, t != null ? t : src)) run = regenerateText;
+        if (ours) hudPages.add(this); else hudPages.delete(this);
+        if (run === regenerateText) old = geometries(this);
       } catch (e) { WARN('could not translate match text:', e); t = null; run = orig; }
       if (t != null) this._text = t;
       try { return run.apply(this, arguments); } finally {
+        if (old && old.size) try {
+          const now = geometries(this);
+          for (const g of old) if (!now.has(g)) { g.dispose(); stats.hudFreed = (stats.hudFreed || 0) + 1; }
+        } catch (e) { WARN('could not let go of an old text:', e); }
         if (t != null) { this._text = src; stats.hudTexts = (stats.hudTexts || 0) + 1; }
         // New pieces made while drawing have no position yet
         if (run === regenerateText && this.parent && hudSeen.has(this)) try { this.updateTransform(); } catch (_) { /* next frame */ }
@@ -1019,21 +1139,27 @@
     return true;
   };
 
+  const redrawHud = () => {
+    for (const r of hudShown) {
+      const t = r.deref();
+      if (!t || t._destroyed) { hudShown.delete(r); continue; }
+      try { t._options._cache = null; t.setMustRegenerate(); } catch (_) { /* redrawn when its text changes */ }
+    }
+  };
   document.addEventListener('tskin:hud', (e) => {
     let rows = null;
     try { const d = JSON.parse(e.detail); rows = d && d.rows; hudLang = (d && d.lang) || ''; } catch (_) { return; }
     if (!rows && !hud) return;
     hud = rows ? new Map(rows.filter((r) => r && r[1])) : null;
     hudMissed.clear();
+    hudMemo.clear();
     if (hud && !hudPatched) installTextHook();
     prepareHud();
-    for (const r of hudShown) {
-      const t = r.deref();
-      if (!t || t._destroyed) { hudShown.delete(r); continue; }
-      try { t._options._cache = null; t.setMustRegenerate(); } catch (_) { /* redrawn when its text changes */ }
-    }
+    redrawHud();
   });
   document.addEventListener('tskin:hudmiss-get', () => {
+    readNames(); // the list must not contain players
+    for (const k of hudMissed) if (names.has(k)) hudMissed.delete(k);
     document.dispatchEvent(new CustomEvent('tskin:hudmiss', { detail: JSON.stringify([...hudMissed]) }));
   });
   document.dispatchEvent(new CustomEvent('tskin:hud-get'));
@@ -1138,6 +1264,13 @@
     const f = sfx && sfx.files && sfx.files[id];
     const ctx = f && f.url ? getDecodeCtx() : null;
     if (!ctx) return null;
+    // The same sound under two names (combo_3 and combo_3_power often are): decoded once, kept in memory once
+    const twin = Object.keys(sfx.files).find((o) => o !== id && decoded.has(o) && sfx.files[o].url === f.url);
+    if (twin) {
+      const same = Promise.resolve(decoded.get(twin)).then((buf) => { decoded.set(id, buf); return buf; });
+      decoded.set(id, same);
+      return same;
+    }
     const pr = fetch(f.url)
       .then((r) => r.arrayBuffer())
       .then((ab) => ctx.decodeAudioData(ab))
@@ -1152,7 +1285,8 @@
   function decodeAllSfx() {
     if (decodeChain || !sfx || !sfx.files || !getDecodeCtx()) return;
     const ids = Object.keys(sfx.files);
-    decodeChain = ids.reduce((p, id) => p.then(() => decodeFile(id)), Promise.resolve());
+    decodeChain = ids.reduce((p, id) => p.then(() => decodeFile(id)), Promise.resolve())
+      .then(() => { for (const id of ids) sfx.files[id].url = null; }); // decoded: the files themselves (megabytes) can go
   }
 
   // Is this source playing from the game's sound atlas? (returns its name)
@@ -1289,7 +1423,7 @@
             for (const args of dests) gain.connect(...args);
             if (!dests.length) gain.connect(ctx.destination);
             replacedBy.set(this, src);
-            src.addEventListener('ended', () => passEnded(this), { once: true });
+            src.addEventListener('ended', () => { gain.disconnect(); passEnded(this); }, { once: true }); // no leftovers in the audio graph
             stats.soundsReplaced++;
             if (entry.combo) lastClear = { ctx, t: ctx.currentTime, src, gain, rate: src.playbackRate.value, vol };
             if (buf) return origStart.call(src, when);
@@ -1366,12 +1500,13 @@
     return fn;
   };
 
+  const END_DELAYS = new Set([8000, 10000, 11140, 13000, 13140]); // the ones over 3 s in endRule
   const installEndSkip = () => {
     const origSetTimeout = window.setTimeout;
     const fnSource = Function.prototype.toString;
     window.setTimeout = function (fn, delay, ...args) {
       // Short timers (most in-game work) pass without being inspected
-      if (typeof fn === 'function' && delay > 50 && delay <= 13140) {
+      if (typeof fn === 'function' && delay > 50 && (delay <= 3000 || END_DELAYS.has(delay))) {
         let rule = null;
         try { rule = endRule(fnSource.call(unwrapCallback(fn)), delay); } catch (_) { /* ignore */ }
         if (rule) {
@@ -1409,10 +1544,16 @@
   const isUserConfig = (r) => r && typeof r === 'object' && r.video && typeof r.video === 'object' &&
     r.handling && typeof r.handling === 'object' && r.volume && typeof r.volume === 'object';
 
-  const patchVideoConfig = (v) => {
-    if (!v || patchedVideos.has(v)) return;
-    let real = v.colorshadow;
+  // The game reads this object many times per frame. Changing a property that is already there would put it into the
+  // engine's slow mode, so the settings go into a new object and ours is added on the way (same order as before).
+  const patchVideoConfig = (r) => {
+    if (patchedVideos.has(r.video)) return;
+    const from = r.video, v = {};
+    let real = from.colorshadow;
     try {
+      const keys = Object.keys(from);
+      const at = keys.indexOf('colorshadow');
+      for (const k of at < 0 ? keys : keys.slice(0, at)) v[k] = from[k];
       Object.defineProperty(v, 'colorshadow', {
         configurable: true,
         enumerable: true,
@@ -1423,6 +1564,7 @@
         },
         set(x) { real = x; } // if you change it in the game's menu the real value is updated
       });
+      if (at >= 0) for (const k of keys.slice(at + 1)) v[k] = from[k];
       // Keep the real value in the saved copy (not the value forced by the add-on)
       Object.defineProperty(v, 'toJSON', {
         configurable: true,
@@ -1435,6 +1577,7 @@
         }
       });
       patchedVideos.add(v);
+      r.video = v;
       stats.configPatched = (stats.configPatched || 0) + 1;
     } catch (e) {
       WARN('could not hook the ghost color setting:', e);
@@ -1449,7 +1592,7 @@
   function hookedParse(text, reviver) {
     const r = nativeParse.apply(this, arguments);
     try {
-      if (isUserConfig(r)) patchVideoConfig(r.video); // on every read (the game reads the settings several times)
+      if (isUserConfig(r)) patchVideoConfig(r); // on every read (the game reads the settings several times)
     } catch (_) { /* ignore */ }
     return r;
   }
@@ -1481,7 +1624,7 @@
   let ghostPalette = null;    // piece mode: piece → color (number)
   const ghostSheets = {};     // tp modes: 'hd' | 'uhd' → canvas
   const ghostBases = new Map();
-  const ghostTextures = new Map();
+  const ghostTextures = new Map(); // canvas -> { piece: Texture }
   const ghostSprites = new WeakSet();
 
   // The game draws the piece sheet with a brightness 1.2 / contrast 1.2 filter; we apply the same so the ghost matches
@@ -1541,8 +1684,9 @@
     const res = tex.frame.width > 60 ? 'uhd' : 'hd';
     const c = ghostSheets[res] || ghostSheets.hd || ghostSheets.uhd;
     if (!c) return null; // sheet not loaded yet: keep the game's ghost this time
-    const key = c.width + ':' + piece;
-    if (ghostTextures.has(key)) return ghostTextures.get(key);
+    let made = ghostTextures.get(c);
+    if (!made) ghostTextures.set(c, made = {});
+    if (made[piece]) return made[piece];
     let base = ghostBases.get(c);
     if (!base) {
       base = new tex.baseTexture.constructor(c);
@@ -1551,7 +1695,7 @@
     const k = c.width / 256;
     const [col, row] = PIECE_POS[piece];
     const t = new tex.constructor(base, new tex.frame.constructor(k * (1 + col * 48), k * (1 + row * 48), 46 * k, 46 * k));
-    ghostTextures.set(key, t);
+    made[piece] = t;
     return t;
   };
 
@@ -1736,7 +1880,8 @@
           enumerable: d.enumerable,
           get: d.get,
           set(t) {
-            if (fpsCap > 0 && (!(t > 0) || t > fpsCap)) {
+            // (Also when the game wants the same number: its own limiter would halve the frame rate at 240 on a 240 Hz monitor)
+            if (fpsCap > 0 && (!(t > 0) || t >= fpsCap)) {
               origSet.call(this, 0); // PIXI unlimited, we apply the cap
               this.__tskinCap = fpsCap;
               this.__tskinNext = undefined;

@@ -20,7 +20,7 @@ const makeDocument = () => {
     dispatchEvent(e) { for (const f of on.get(e.type) || []) f(e); },
     querySelectorAll() { return this.names.map((textContent) => ({ textContent, getAttribute: () => null })); },
     getElementById: () => null,
-    documentElement: {}, body: null
+    fonts: { check: () => false }, documentElement: {}, body: null
   };
 };
 
@@ -36,6 +36,8 @@ const makePage = (audio) => {
     width: 0, height: 0, toDataURL: () => PNG,
     getContext: () => ({
       drawImage() {}, clearRect() {}, fillRect() {}, putImageData() {},
+      setTransform() {}, fillText() {}, beginPath() {}, arc() {}, stroke() {},
+      measureText: () => ({ width: 20, actualBoundingBoxAscent: 30, actualBoundingBoxLeft: 0, actualBoundingBoxRight: 20 }),
       createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) })
     })
   });
@@ -307,4 +309,114 @@ test('music: pieces are put together again; a missing piece gives nothing', asyn
   delete stored['musf_a.1'];
   assert.equal((await get('a')).url, null);
   assert.equal((await get('nothing')).url, null);
+});
+
+test('garbage color by height: a frame in which nothing moved changes nothing, every kind of change is seen', async () => {
+  const p = makePage();
+  p.send({ garbageFade: ['#000000', '#550000', '#aa0000', '#ff0000'] });
+  const { stack, cell, add } = board(p.box);
+  const low = add('gb', 0, 570), high = add('gb', 0, 540);
+  await tick();
+  stack.updateTransform();
+  const before = p.stats.fade, first = low.texture, second = high.texture;
+  stack.updateTransform();
+  assert.equal(p.stats.fade, before);
+  stack.children.shift(); // the bottom line is cleared, the other one falls into its place
+  high.y = 570;
+  stack.updateTransform();
+  assert.equal(high.texture, first);
+  high.texture = cell.gb;
+  stack.updateTransform();
+  assert.equal(high.texture, first);
+  add('gb', 0, 600);
+  stack.updateTransform();
+  assert.equal(high.texture, second);
+});
+
+test('match labels: a name that shows up later is put back, without searching the page for every text', async () => {
+  const p = makePage();
+  let scans = 0;
+  const ask = p.document.querySelectorAll;
+  p.document.querySelectorAll = function () { scans++; return ask.call(this); };
+  p.document.dispatchEvent(new CustomEvent('tskin:hud', { detail: JSON.stringify({ lang: 'tr', rows: [['WINNER', 'KAZANAN']] }) }));
+  let now = 0;
+  p.box.performance = { now: () => now };
+  const T = vm.runInContext(`(class {
+    constructor(text) { this._options = { outlineTint: 0, fontSize: 1, sharpness: 1, font: { type: 'sdf', fontData: { chars: new Map([['A', {}], ['Z', {}]]), pages: new Map(),
+      common: { scaleW: 1024, scaleH: 1024 } }, fontTextures: new Map([['p0.sdf.master', { baseTexture: {} }]]) } }; this._text = text; }
+    regenerateText() { this.drawn = this._text; } updateText() { this.drawn = this._text; } setMustRegenerate() { this.again = true; }
+  })`, p.box);
+  const t = new T('WINNER');
+  t.regenerateText();
+  assert.equal(t.drawn, 'KAZANAN');
+  assert.equal(scans, 1);
+  p.document.names = ['Winner'];
+  now = 5000;
+  p.timers.length = 0;
+  for (let i = 0; i < 50; i++) t.updateText();
+  assert.equal(scans, 1); // not while the game is drawing
+  for (const [f] of p.timers.splice(0)) f(); // idle
+  assert.equal(scans, 2);
+  assert.equal(t.again, true);
+  t.regenerateText();
+  assert.equal(t.drawn, 'WINNER');
+});
+
+test('match labels: a text that changes or moves leaves nothing behind on the graphics card', () => {
+  const p = makePage();
+  p.document.dispatchEvent(new CustomEvent('tskin:hud', { detail: JSON.stringify({ lang: 'tr', rows: [['# PIECES', '# TAŞ'], ['ATTACK', 'SALDIRI'], ['# LINES', '# SATIR'], ['GAME OVER', 'OYUN BİTTİ']] }) }));
+  // Works like the game's own text class: a mesh per picture of letters, a geometry shared with the shadow's mesh, which
+  // stays on the graphics card (live) until dispose is called; regenerateText forgets the old meshes
+  const { T, live, count } = vm.runInContext(`(() => {
+    const live = new Set(), count = { built: 0, layouts: 0 };
+    const font = { type: 'sdf', fontData: { chars: new Map(), pages: new Map(), common: { scaleW: 1024, scaleH: 1024 } }, fontTextures: new Map([['p0.sdf.master', { constructor: Object, baseTexture: { constructor: function () { this.update = () => {}; } } }]]) };
+    for (let c = 32; c < 127; c++) font.fontData.chars.set(String.fromCharCode(c), { page: 0, xoffset: 0, xadvance: 20, ch: String.fromCharCode(c) });
+    const geometry = (s) => { const g = { s, dispose() { live.delete(g); } }; live.add(g); count.built++; return g; };
+    class T {
+      constructor(text) { this._options = { outlineTint: 0, fontSize: 1, sharpness: 1, font, _cache: null }; this._text = text; this._meshes = new Map(); this._shadowMeshes = new Map(); this.regenerateText(); }
+      layout() {
+        if (this._options._cache) return this._options._cache;
+        count.layouts++;
+        const m = new Map();
+        for (const ch of this._text) { const c = font.fontData.chars.get(ch); if (c) m.set(c.page, (m.get(c.page) || '') + ch); }
+        return this._options._cache = m;
+      }
+      regenerateText() {
+        this._meshes.clear(); this._shadowMeshes.clear();
+        for (const [no, s] of this.layout()) { const g = geometry(s); this._shadowMeshes.set(no + '_s0', { geometry: g }); this._meshes.set(no, { geometry: g }); }
+      }
+      updateText() {
+        const m = this.layout();
+        for (const [no, s] of m) { const x = this._meshes.get(no); if (!x) throw new Error('piece missing'); if (x.gone) throw new Error('piece destroyed'); x.geometry.s = s; }
+        for (const [no, x] of this._meshes) if (!m.has(no)) x.gone = true;
+      }
+      set text(v) { if (v !== this._text) { this._text = v; this._options._cache = null; this.updateText(); } }
+      get shown() { return [...this._meshes.values()].map((x) => x.geometry.s).join('+'); }
+    }
+    return { T, live, count };
+  })()`, p.box);
+  const plain = (s) => s.replace(/[\ue000-\uf8ff]/g, '*');
+  new T('0');
+  live.clear();
+  const t = new T('0 PIECES');
+  const errors = () => p.stats.errors.filter((e) => /text/.test(e));
+  assert.deepEqual(errors(), []);
+  assert.equal(plain(t.shown), '0 TA+*');
+  assert.equal(live.size, 2);
+  const built = count.built;
+  for (let i = 1; i <= 2000; i++) t.text = i + ' PIECES';
+  assert.equal(plain(t.shown), '2000 TA+*');
+  assert.equal(count.built, built); // the same meshes, with new letters in them
+  const layouts = count.layouts;
+  for (let i = 0; i < 2000; i++) t.updateText(); // shaking or growing: drawn again in every frame
+  assert.equal(count.layouts, layouts);
+  assert.equal(live.size, 2);
+  for (let i = 0; i < 300; i++) {
+    for (const [text, shown] of [['12', '12'], ['ATTACK', 'SALDIRI'], ['7 PIECES', '7 TA+*'], ['UNKNOWN', 'UNKNOWN'], ['GAME OVER', 'OYUN BTT+**'], ['3 LINES', '3 SATIR']]) {
+      t.text = text;
+      assert.equal(plain(t.shown), shown);
+    }
+  }
+  assert.ok(live.size <= 2, live.size + ' geometries left');
+  assert.deepEqual(errors(), []);
 });

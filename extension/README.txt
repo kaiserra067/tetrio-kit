@@ -194,6 +194,8 @@ Settings (F9): press F9 in game; the same panel as the Brave add-on opens in a s
   that causes this (Chromium: --disable-direct-composition); on some PCs that adds a little latency. New
   installs are asked on the first start. It can be changed under
   F9 > More > Desktop > "Prevent cursor freeze in fullscreen" (takes effect after restarting TETR.IO).
+  Since 1.14.1 it is only used if you played in fullscreen within the last two weeks: in a window the cursor
+  doesn't freeze and frames reach the screen faster without it. Switch it off and on again to use it always.
   Copies of TETR.IO in Alt+Tab: in fullscreen Windows 11's Alt+Tab could fill up with copies of the game
   window (one more each time you switched back to the game, and when the title changed at match start/end or
   while queueing; they only went away when Explorer restarted). The add-on can prevent this (asked on
