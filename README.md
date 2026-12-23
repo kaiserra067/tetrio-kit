@@ -6,6 +6,8 @@ Custom skins, ghost styles, board colors, backgrounds, garbage blocks, music, so
 Visual and audio changes only: the game's mechanics are not touched, and other players don't see your skin.
 Languages: English · Türkçe · Deutsch · Русский · 中文 · 日本語 · 한국어 (asked on first run). **[Türkçe ↓](#türkçe)**
 
+💬 **Contact / İletişim:** Discord **`kaiser.ra`**
+
 > **Please don't report bugs to TETR.IO while this add-on is on.** Turn it off with the switch at the top of the
 > panel, reload the game and check whether the problem is still there. If it's gone, report it [here](../../issues).
 
@@ -160,6 +162,13 @@ same files are inside both zips.
 - **Something broke after a TETR.IO update?** Turn the add-on off with the switch at the top (or "Back to
   default") and open an [issue](../../issues).
 
+## Contact
+
+Questions, ideas, or a skin you'd like to see added? Message me on Discord: **`kaiser.ra`**
+(in Discord: *Friends → Add Friend*, then type the name).
+
+For bugs, an [issue](../../issues) works too. Please say whether you use the browser or the Desktop version.
+
 ## What the desktop version runs on your computer
 
 The zip contains no program or script, but the add-on creates two small files itself. Both are readable in
@@ -222,6 +231,9 @@ kapatınca oyun yeniden İngilizce olur. Menüler, ayarlar ve maç içi yazılar
 
 **Lütfen eklenti açıkken TETR.IO'ya hata bildirme.** Önce eklentiyi kapatıp oyunu yenile; sorun kaybolduysa
 [buraya](../../issues) yaz.
+
+**İletişim:** Soru, öneri ya da eklenmesini istediğin bir skin için Discord'dan yaz: **`kaiser.ra`**
+(Discord'da *Arkadaşlar → Arkadaş Ekle*, sonra adı yaz). Hatalar için [issue](../../issues) da açabilirsin.
 
 **Masaüstünde çalıştırılan dosyalar:** zip'te program ya da betik yok, ama eklenti iki küçük dosyayı kendisi
 oluşturur: `win-fix.ps1` (yalnızca *Alt+Tab'da oyun penceresi çoğalmasın* açıkken; gizli PowerShell,
