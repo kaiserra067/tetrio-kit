@@ -39,8 +39,7 @@ const words = {};
 ipcMain.emit('tskin:gamelang', words); // the translation was turned on while the game runs
 process.stdout.write(JSON.stringify({ cursorFix: app.commandLine.list.includes('disable-direct-composition'), altTabFix: started.includes('powershell.exe'),
   inject: (b.inject || '').length, live: b.live === undefined ? null : b.live.length, scenes: (b.live || '').split('\\n').filter((l) => l.replace(';', '').startsWith('TSkinLive.add(')).length, gameLang: (b.gameLang || '').length, words: words.returnValue, sig: b.sig,
-  payload: b.payload || null }));
-process.exit(0);
+  payload: b.payload || null }), () => process.exit(0)); // on Linux an exit right away would cut the text off
 `;
 const start = (settings, others = {}, env = {}) => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rakit-'));
