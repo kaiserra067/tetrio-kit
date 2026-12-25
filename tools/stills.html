@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Stills for the panel</title>
+<!-- Opened by tools/stills.js. Draws the small pictures the settings panel shows and posts them back. -->
+<script src="/extension/livebg.js"></script>
+<script src="/extension/skinlib.js"></script>
+<script>
+const errors = [];
+const lastWarn = [];
+const warn = console.warn;
+console.warn = (...a) => { lastWarn.push(a.join(' ')); warn(...a); };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+const loadImg = (url) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('no picture ' + url.slice(0, 80))); i.src = url; });
+const loadScript = (url) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = url; s.onload = ok; s.onerror = () => no(new Error('no file ' + url)); document.head.append(s); });
+
+// as WebP, below max bytes
+async function post(path, c, quality, max) {
+  let blob;
+  for (let q = quality; q >= 0.3; q -= 0.1) {
+    blob = await new Promise((r) => c.toBlob(r, 'image/webp', q));
+    if (blob.size <= max) break;
+  }
+  if (blob.type !== 'image/webp') throw new Error('no WebP here');
+  await fetch('/save?path=' + encodeURIComponent(path), { method: 'POST', body: blob });
+}
+
+// A neutral picture for the "Your picture" scenes: hills under an evening sky
+function neutral() {
+  const c = canvas(1280, 720), x = c.getContext('2d');
+  const sky = x.createLinearGradient(0, 0, 0, 720);
+  sky.addColorStop(0, '#24305e'); sky.addColorStop(0.5, '#8a6f9c'); sky.addColorStop(0.75, '#f0b48a');
+  x.fillStyle = sky; x.fillRect(0, 0, 1280, 720);
+  x.fillStyle = '#ffe9c4'; x.beginPath(); x.arc(930, 330, 54, 0, 7); x.fill();
+  [['#6d6a94', 430, 60, 0.006], ['#47507c', 500, 50, 0.009], ['#2a3558', 580, 42, 0.013], ['#161d38', 655, 26, 0.02]].forEach(([color, y, h, k], i) => {
+    x.fillStyle = color; x.beginPath(); x.moveTo(0, 720);
+    for (let a = 0; a <= 1280; a += 8) x.lineTo(a, y + Math.sin(a * k + i * 2) * h + Math.sin(a * k * 2.7 + i) * h * 0.3);
+    x.lineTo(1280, 720); x.fill();
+  });
+  return c.toDataURL('image/jpeg', 0.9);
+}
+
+async function still(id, picture) {
+  if (!TSkinLive.has(id)) await loadScript('/extension/scenes/' + id + '.js');
+  if (!TSkinLive.has(id)) throw new Error('the file does not add ' + id);
+  const c = canvas(960, 540);
+  lastWarn.length = 0;
+  const scene = TSkinLive.create(c, id, { react: true, strength: 0.7, bright: 0.9, image: picture });
+  if (!scene) throw new Error(lastWarn.join(' ') || 'WebGL refused');
+  try {
+    if (picture) await wait(250); // the picture is read in the background
+    let t = 0;
+    const run = (seconds) => { for (const end = t + seconds; t < end; t += 0.1) scene.frame(t); return scene.frame(t); };
+    // a good moment: some seconds in, a warm combo and an attack on its way
+    run(3); scene.hit('clear', 0.6); run(1.2); scene.hit('out', 0.55); run(0.4);
+    if (picture) { scene.hit('in', 1); scene.hit('out', 1); run(0.35); } // more of the effect: the picture is the same in all of them
+    const out = canvas(320, 180), x = out.getContext('2d', { willReadFrequently: true });
+    if (!scene.frame(t)) throw new Error('not drawn');
+    x.imageSmoothingQuality = 'high';
+    x.drawImage(c, 0, 0, 320, 180); // same task as frame()
+    const d = x.getImageData(0, 0, 320, 180).data;
+    let sum = 0, top = 0;
+    for (let i = 0; i < d.length; i += 16) { const v = d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11; sum += v; if (v > top) top = v; }
+    if (top < 12) throw new Error('the picture is black');
+    const mean = sum / (d.length / 16);
+    if (mean < 34) { // dark scenes a little lighter, so the card shows something
+      const o2 = canvas(320, 180), y = o2.getContext('2d');
+      y.filter = `brightness(${Math.min(1.7, 34 / Math.max(1, mean)).toFixed(2)})`;
+      y.drawImage(out, 0, 0);
+      return o2;
+    }
+    return out;
+  } finally { scene.destroy(); }
+}
+
+// Block area of a 512x512 sheet (5 x 2 cells of 96) in 320x128
+async function sheetThumb(url) {
+  const img = await loadImg(url), c = canvas(320, 128), x = c.getContext('2d'), w = img.naturalWidth * 480 / 512;
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(img, 0, 0, w, w * 0.4, 0, 0, 320, 128);
+  return c;
+}
+
+(async () => {
+  const attempt = async (name, fn) => { try { await fn(); } catch (e) { errors.push(name + ': ' + (e && e.message || e)); } };
+  await attempt('scenes', async () => {
+    const files = await (await fetch('/list')).json(), picture = neutral();
+    for (const id of new Set([...TSkinLive.LIST.map((s) => s.id), ...files])) {
+      await attempt('scene ' + id, async () => post('live/' + id + '.webp', await still(id, id.startsWith('resim-') ? picture : undefined), 0.8, 20000));
+    }
+  });
+  await attempt('skins', async () => {
+    const src = await (await fetch('/extension/popup.js')).text();
+    const list = (name) => new RegExp('const ' + name + ' = \\[[\\s\\S]*?\\n\\];').exec(src)[0];
+    const { STYLED, COMMUNITY } = new Function(src.match(/^const \w+_PALETTE = \[.*\];/gm).join('\n') + "\nconst OGA = '';\n" + list('STYLED') + '\n' + list('COMMUNITY') + '\nreturn { STYLED, COMMUNITY };')();
+    for (const [id, , , pal] of STYLED) {
+      await attempt('drawn skin ' + id, async () => post('thumbs/drawn-' + id + '.webp',
+        await sheetThumb((SkinLib.CELL_STYLES[id] ? SkinLib.styledSheet(id, pal) : SkinLib.flatSheet(pal, 2)).uhd), 0.9, 20000));
+    }
+    for (const [id, file] of COMMUNITY) {
+      await attempt('community skin ' + id, async () => post('thumbs/' + file + '.webp', await sheetThumb('/extension/presets/skins/' + file + '.png'), 0.9, 20000));
+    }
+  });
+  await fetch('/done', { method: 'POST', body: JSON.stringify(errors) });
+})();
+</script>

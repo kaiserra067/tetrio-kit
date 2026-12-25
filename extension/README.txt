@@ -17,10 +17,12 @@ Usage
   "Default" (the game's own skin), "Clean Pro" (flat blocks, thin edge), "Flat Color" (each piece in its own
   color, no edge) or "Mono" (one color; pick it with the color buttons below or "Custom").
   They all use the same clear, hatched ghost; set its color in the ghost color row (e.g. a black ghost on a
-  white board). The add-on also draws 10 more skins: "Glass", "Neon", "Pixel", "Candy", "Metal", "Pastel",
-  "Arcade Gloss" (beveled, strong shine), "16-bit" and "Pixel Jelly" (pixel art), and "Color-blind friendly".
+  white board). The add-on also draws 20 more skins: "Glass", "Neon", "Pixel", "Candy", "Metal", "Pastel",
+  "Arcade Gloss" (beveled, strong shine), "16-bit" and "Pixel Jelly" (pixel art), "Color-blind friendly", "Lava Crust",
+  "Stained Glass", "Wood Inlay", "Origami", "Circuit Board", "Galaxy", "Embroidery", "Paper Lantern", "Holo Foil"
+  and "Ink Brush".
   Built-in skins are drawn inside the add-on; the shared ghost is in presets\.
-- Community skins: Skin tab > "Community skins" has 19 more: "Bevel", "Glossy Square", "Sticker", "Cute"
+- Community skins: Skin tab > "Community skins" has 44 more, among them "Bevel", "Glossy Square", "Sticker", "Cute"
   (smiling blocks), "Watercolor", "Marble", "Stone Wall", "Retro Console", "Cracked", "Classic Shine",
   "Symbols", "Pixel Arcade", "Pixel Ruby", "Pixel Plate", "Arcade Gem", "Puzzle Panel", "Crystal",
   "Gloss Button" and "Soft Fold". They were made from openly licensed (CC0 / CC BY) block art shared online
@@ -43,12 +45,14 @@ Usage
     red) or your own bottom and top color; "Reverse" turns it upside down. The slider sets the row where the top
     color is reached. The texture still comes from the block picked above. Also works with connected skins.
   Turn it on/off with the switch at the top right. Connected skins keep their own garbage blocks.
-- Ghost type (the 3 buttons below the ghost color; works with every skin, even with no skin selected):
+- Ghost type (the buttons below the ghost color; works with every skin, even with no skin selected):
   * Our ghost (colorless): framed, hatched white ghost.
   * Our ghost (in the piece's color): the same ghost in the falling piece's color, see-through. With
     Clean Pro / Flat Color / Mono or your own skin, the colors are that skin's colors.
   * The skin's piece: the ghost becomes your skin's piece itself, see-through and in the piece's color.
     With no skin selected TETR.IO's own piece is used.
+  * Frame: only the outline, in the piece's color.
+  * The skin's frame: an outline taken from the border of the skin you use.
   Colored ghosts use the opacity you pick with the slider below them (50% by default), not TETR.IO's SHADOW
   VISIBILITY setting (if that is at 100%, colored ghosts don't kick in). These options only show the game's "COLORED SHADOW PIECE" setting as on
   while the add-on is on; your saved TETR.IO setting doesn't change. Picking a single ghost color turns the
@@ -60,6 +64,14 @@ Usage
 - Your own ghost: a ghost file uploaded on its own goes to "Your ghosts" and works with any skin. The one you pick
   stays when you change the skin, until you pick a ghost color or type; a saved skin with a ghost of its own uses that.
   If a square skin file looks wrong in the preview, change "Type" under it (simple or connected).
+- Live backgrounds (Skin tab, off by default): 43 moving scenes instead of the game's backgrounds. They react to your own board:
+  damage you receive, attacks you send, line clears, combos, all clears, a high stack and, if you like, every piece
+  you drop. Each kind can be turned off; strength, brightness, accent color and quality can be set. The "Your
+  picture" scenes use the picture or video from the "Background" card. Try the reactions with the buttons below the preview.
+- Moving wallpaper: "Background" card > "+ Upload moving wallpaper". MP4, WebM or GIF, up to 60 MB, always without
+  sound. It turns "Live backgrounds" on. If a video can't be played, its first picture is shown. If the game gets
+  slower, use a smaller video or set the quality to "Low".
+- Ready wallpapers: "Background" card > "Ready wallpapers" has 10 pictures.
 - Background: in the "Background" card choose an image from your computer. It replaces the game's own
   backgrounds (Quick Play floors included). Every image you upload stays in the list below the card; click
   to select, × (two clicks) deletes. "Custom background on" turns it on/off, "Remove" turns it off (the image
@@ -75,6 +87,8 @@ Usage
     template" (512x512, TETR.IO's own queue.png layout), paint over it and upload it. A design also replaces the winter
     event's look, including the snow on the stack. In Quick Play only the colors of the frame and background change.
   * Grid styles: Lines, Dots, Crosses, Boxes, Checker, Columns, Carbon, Diamonds, Rivets, or your own picture.
+  * Cute patterns: 30 more, such as hearts, paws, cats, bunnies, strawberries and ice creams. Below them: size, in every
+    cell or every other one, a slight tilt, thin lines around the cells, and one color, two colors or a pastel mix.
   * Invert colors: the board background turns white and the grid lines black; opacities stay the same.
     The game's text (countdown, GO!, QUAD, COMBO…) gets a black outline so it reads on white.
   * Background color: paints the board's background in one color. The swatches are the colors of the skin

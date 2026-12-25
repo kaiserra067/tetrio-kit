@@ -154,9 +154,12 @@
     }
   });
 
+  // The small settings of the Game and More tabs, read once
+  const firstRead = chrome.storage.local.get(['importUndoAt', 'lang', 'desktop', 'gameTr', 'master', 'game']);
+
   // Undo: swaps the two, so a second press brings the imported settings back
   const showUndo = (at) => { $('importUndo').hidden = !at; };
-  chrome.storage.local.get('importUndoAt').then(({ importUndoAt }) => showUndo(importUndoAt));
+  firstRead.then(({ importUndoAt }) => showUndo(importUndoAt));
   chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && ch.importUndoAt) showUndo(ch.importUndoAt.newValue); });
   $('importUndo').addEventListener('click', async () => {
     $('importUndo').disabled = true;
@@ -178,7 +181,7 @@
     let pref = 'auto';
     try { pref = localStorage.getItem('tskinLang') || 'auto'; } catch (_) { /* ignore */ }
     sel.value = pref;
-    chrome.storage.local.get('lang').then(({ lang }) => { if (lang) sel.value = lang; });
+    firstRead.then(({ lang }) => { if (lang) sel.value = lang; });
     const autoName = () => {
       const d = window.TSkinI18n.detect();
       sel.options[0].textContent = 'Auto (' + window.TSkinI18n.NAMES[d] + ')';
@@ -208,7 +211,7 @@
       $('cursorFix').checked = !(desktop && desktop.cursorFix === false);
       $('altTabFix').checked = !(desktop && desktop.altTabFix === false);
     };
-    chrome.storage.local.get('desktop').then(({ desktop }) => showDesktop(desktop));
+    firstRead.then(({ desktop }) => showDesktop(desktop));
     chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && ch.desktop) showDesktop(ch.desktop.newValue); });
     $('altTabFix').addEventListener('change', async () => {
       const { desktop = {} } = await chrome.storage.local.get('desktop');
@@ -235,7 +238,7 @@
       setMsg('Saved. Fully close and reopen TETR.IO for it to take effect.', 'ok');
     });
     chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && ch.lang) askFixes(); });
-    chrome.storage.local.get('lang').then(({ lang }) => { if (lang) askFixes(); });
+    firstRead.then(({ lang }) => { if (lang) askFixes(); });
     $('cursorFix').addEventListener('change', async () => {
       const { desktop = {} } = await chrome.storage.local.get('desktop');
       desktop.cursorFix = desktop.cursorFixAlways = $('cursorFix').checked; // switched on by hand: also in a window (main.js)
@@ -289,7 +292,7 @@
       if (on.checked) save();
       else chrome.storage.local.set({ gameTr: { on: false, lang: sel.value } });
     });
-    chrome.storage.local.get('gameTr').then((r) => show(r.gameTr));
+    firstRead.then((r) => show(r.gameTr));
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local') return;
       if (changes.gameTr) show(changes.gameTr.newValue);
@@ -302,7 +305,7 @@
     // [name, is it on?, how many times it did something (null = can't be counted)]
     // Each image feature has its own counter (stats.img): one can stop working after a game update while the others go on
     ['Skin', (o) => o.skin, (s) => s.img.skin], ['Ghost', (o) => o.ghost, (s) => (s.on.ghostStyle ? s.ghosts : s.img.ghost)],
-    ['Garbage blocks', (o) => o.garbage, (s) => s.img.garbage], ['Garbage color by height', (o) => o.fade, (s) => s.fade], ['Background', (o) => o.bg, (s) => s.img.bg],
+    ['Garbage blocks', (o) => o.garbage, (s) => s.img.garbage], ['Garbage color by height', (o) => o.fade, (s) => s.fade], ['Background', (o) => o.bg && !o.live, (s) => s.img.bg], ['Live background', (o) => o.live, (s) => s.img.bg],
     ['Board', (o) => o.board, (s) => s.img.board], ['Design', (o) => o.theme, (s) => s.img.theme], ['Placed pieces', (o) => o.stack, (s) => s.stackRecolored],
     ['Custom sounds', (o) => o.sfx, (s) => s.soundsReplaced + s.soundsMuted], ['Custom music', (o) => o.music, (s) => s.musicReplaced],
     ['Skip end-of-game banners', (o) => o.skipEnd, (s) => s.endSkips], ['My board always in the center', (o) => o.centerSelf, (s) => s.layouts],
@@ -412,7 +415,7 @@
   $('fpsCap').addEventListener('keydown', (e) => { if (e.key === 'Enter') setFpsCap($('fpsCap').value); });
   document.querySelectorAll('.fpsQuick').forEach((b) => b.addEventListener('click', () => setFpsCap(b.dataset.fps)));
 
-  chrome.storage.local.get(['master', 'game']).then(({ master, game: saved }) => {
+  firstRead.then(({ master, game: saved }) => {
     adoptGame(saved);
     renderMaster(master !== false);
   });

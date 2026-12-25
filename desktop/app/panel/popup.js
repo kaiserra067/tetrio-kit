@@ -5,6 +5,17 @@ if (new URLSearchParams(location.search).has('tab')) document.body.classList.add
 if (window.tskinDesktop) document.body.classList.add('desktop');
 try { $('ver').textContent = 'v' + chrome.runtime.getManifest().version; } catch (_) { /* ignore */ }
 
+// A tab's content is filled when the tab is opened for the first time: onTab(tab, fn)
+const tabWait = new Map(), tabOpened = new Set(['skin']);
+try { // the tab open last time (showTab, below)
+  const t = localStorage.getItem('tskinTab');
+  if (t && t !== 'skin' && document.querySelector(`section[data-tab="${t}"]`)) { tabOpened.clear(); tabOpened.add(t); }
+} catch (_) { /* ignore */ }
+function onTab(id, fn) {
+  if (tabOpened.has(id)) fn();
+  else tabWait.set(id, [...(tabWait.get(id) || []), fn]);
+}
+
 let draft = { minos: null, ghost: null, name: '', format: '' };
 
 // Clean Pro / Flat Color palette, order: Z L O S I J T hold garbage dark-garbage
@@ -35,6 +46,11 @@ const RETRO_PALETTE = ['D8302F', 'F08A1C', 'F2CE1E', '39B54A', '2DB7E8', '2A5CD6
 const PASTEL_PALETTE = ['F2A0A6', 'F5C197', 'F2E29B', 'B3E0A2', 'A3D8E6', 'A8B7EE', 'CCAEE8', 'B9BCC6', '9DA1AB', '7E828C'];
 // Seven colors that stay apart with red, green and blue color blindness (computed with the Machado 2009 model)
 const COLORBLIND_PALETTE = ['B81534', 'E97E51', 'FFFF3C', '9FF4C9', '049792', '5152B2', 'DFA6FF', '8A8F9C', '6B6F7A', '45484F'];
+const LAVA_PALETTE = ['FF3B30', 'FF8A1C', 'FFE03A', '5BEB4A', '2EDCF5', '4A78FF', 'C04DFF', '6E7078', '5A5C63', '3A3C42'];
+const WINDOW_PALETTE = ['D9303E', 'EE8420', 'F4CB2E', '35B257', '35BFDD', '2F5CD8', '9240CF', '6B707C', '5A5E68', '3D4048'];
+const WOOD_PALETTE = ['BE3F36', 'D97C2C', 'E3BC4A', '6FA043', '46A9B4', '3F62B5', '8A4AA3', '6E6A68', '5D5A59', '403E3E'];
+const PAPER_PALETTE = ['E2474F', 'F28C38', 'F0C22F', '57B560', '3DB4D1', '4467CB', '9B5CC9', '74777F', '62656D', '45474E'];
+const INK_PALETTE = ['D42F3A', 'EE7A1E', 'EDB711', '3FA84C', '27AFD0', '2F56C8', '8C3FC4', '74777F', '62656D', '45474E'];
 const STYLED = [
   ['cam', 'Glass', 'Shiny, like glass', VIVID_PALETTE],
   ['neon', 'Neon', 'Dark block, glowing edge', NEON_PALETTE],
@@ -45,8 +61,64 @@ const STYLED = [
   ['gloss', 'Arcade Gloss', 'Beveled, strong shine', VIVID_PALETTE],
   ['bit16', '16-bit', 'Pixel shading, sharp edges', RETRO_PALETTE],
   ['pixeljelly', 'Pixel Jelly', 'Round pixels, wet shine', VIVID_PALETTE],
-  ['colorblind', 'Color-blind friendly', 'Colors that stay apart', COLORBLIND_PALETTE]
+  ['colorblind', 'Color-blind friendly', 'Colors that stay apart', COLORBLIND_PALETTE],
+  ['lav', 'Lava Crust', 'Cooled rock, molten cracks', LAVA_PALETTE],
+  ['vitray', 'Stained Glass', 'Colored panes set in lead', WINDOW_PALETTE],
+  ['kakma', 'Wood Inlay', 'Dyed wood with a pale star', WOOD_PALETTE],
+  ['origami', 'Origami', 'Folded paper pinwheel', PAPER_PALETTE],
+  ['devre', 'Circuit Board', 'Gold lines and a small chip', VIVID_PALETTE],
+  ['galaksi', 'Galaxy', 'A spiral of stars in every block', LAVA_PALETTE],
+  ['nakis', 'Embroidery', 'Stitched thread on cloth', PAPER_PALETTE],
+  ['fener', 'Paper Lantern', 'Lit from inside, bamboo ribs', PAPER_PALETTE],
+  ['holo', 'Holo Foil', 'Crinkled foil, shifting colors', VIVID_PALETTE],
+  ['firca', 'Ink Brush', 'One brush stroke on rice paper', INK_PALETTE]
 ];
+// Pictures on the skin cards: small files made by tools/stills.js (presets/thumbs/<name>.webp), loaded when the card comes
+// into view. Without the file: the whole sheet (community skins), or the skin is drawn here (drawn skins).
+const thumbs = new Map(); // preset id -> { el, file, full: () => url of the whole sheet, done: promise }
+function loadThumb(id) {
+  const t = thumbs.get(id);
+  if (!t) return Promise.resolve();
+  if (!t.done) {
+    thumbSeen.unobserve(t.el);
+    t.done = new Promise((resolve) => {
+      const show = (url, small) => { t.el.classList.toggle('small', small); t.el.style.backgroundImage = `url(${url})`; resolve(); };
+      const img = new Image();
+      img.onload = () => show(t.file, true);
+      img.onerror = () => show(t.full(), false);
+      img.src = t.file;
+    });
+  }
+  return t.done;
+}
+const thumbSeen = new IntersectionObserver((list) => {
+  for (const e of list) if (e.isIntersecting) loadThumb(e.target.parentElement.dataset.preset);
+}, { rootMargin: '150px' });
+function addThumb(id, el, name, full) {
+  thumbs.set(id, { el, file: `presets/thumbs/${name}.webp`, full });
+  thumbSeen.observe(el);
+}
+// A long grid of cards: the first ones and the selected one, with a button for the rest
+function foldGrid(box, first) {
+  const cards = box.querySelectorAll(':scope > .preset');
+  if (cards.length <= first + 2) return;
+  cards.forEach((c, i) => c.classList.toggle('past', i >= first));
+  const more = document.createElement('button');
+  more.type = 'button';
+  more.className = 'btn quiet moreBtn';
+  const label = () => {
+    const open = box.classList.contains('open');
+    more.textContent = open ? 'Show less' : `Show all (${cards.length})`;
+    more.setAttribute('aria-expanded', String(open));
+  };
+  more.addEventListener('click', () => {
+    box.classList.toggle('open');
+    label();
+    if (!box.classList.contains('open')) box.parentElement.scrollIntoView({ block: 'nearest' });
+  });
+  label();
+  box.after(more);
+}
 for (const [id, name, desc, pal] of STYLED) {
   // Styles with their own drawing (skinlib.js CELL_STYLES); the others are flat blocks with a thin edge
   const make = (onlyHd) => (SkinLib.CELL_STYLES[id] ? SkinLib.styledSheet(id, pal, onlyHd) : SkinLib.flatSheet(pal, 2));
@@ -56,7 +128,7 @@ for (const [id, name, desc, pal] of STYLED) {
   b.dataset.preset = id;
   const th = document.createElement('span');
   th.className = 'thumb';
-  th.style.backgroundImage = `url(${make(true).hd})`;
+  addThumb(id, th, 'drawn-' + id, () => make(true).hd);
   const nm = document.createElement('b');
   nm.textContent = name;
   const sm = document.createElement('small');
@@ -64,6 +136,7 @@ for (const [id, name, desc, pal] of STYLED) {
   b.append(th, nm, sm);
   document.querySelector('.presets').appendChild(b);
 }
+foldGrid(document.querySelector('.presets'), 12);
 
 // Skins made from openly licensed (CC0 / CC BY) art from the web (presets/skins, sources: CREDITS.txt)
 const OGA = 'https://opengameart.org/';
@@ -86,7 +159,32 @@ const COMMUNITY = [
   ['puzzle-panel', 'puzzle-panel', 'Puzzle Panel', 'Pixel, soft corners', 'Haley Halcyon', 'CC0', OGA + 'content/color-match-puzzle-rainbow-panels'],
   ['crystal', 'crystal', 'Crystal', 'Bright, faceted', 'Matriax', 'CC0', OGA + 'content/match-3-tiles'],
   ['gloss-button', 'gloss-button', 'Gloss Button', 'Two tones, clean', 'Kenney', 'CC0', OGA + 'content/ui-pack'],
-  ['soft-fold', 'soft-fold', 'Soft Fold', 'Round, soft shadow', 'PunyGames', 'CC0', OGA + 'content/puzzle-tiles']
+  ['soft-fold', 'soft-fold', 'Soft Fold', 'Round, soft shadow', 'PunyGames', 'CC0', OGA + 'content/puzzle-tiles'],
+  ['googly-eyes', 'googly-eyes', 'Googly Eyes', 'Big eyes, glossy jelly', 'GameArtForge', 'CC BY 3.0', 'https://opengameart.org/content/blocks-set-01'],
+  ['letter-tiles', 'letter-tiles', 'Letter Tiles', 'Every piece has its letter', 'Kenney', 'CC0', 'https://opengameart.org/content/letter-tiles'],
+  ['dice', 'dice', 'Dice', 'Colored dice, white dots', 'JamesWhite', 'CC0', 'https://opengameart.org/content/dice-4'],
+  ['rune-stone', 'rune-stone', 'Rune Stone', 'Carved rock, a rune each', 'ztn', 'CC0', 'https://opengameart.org/content/collection-of-rune-stones-seamless-tiles'],
+  ['pebble-signs', 'pebble-signs', 'Pebble Signs', 'Pixel pebble, carved sign', 'Buch', 'CC0', 'https://opengameart.org/content/match-3'],
+  ['hazard-plate', 'hazard-plate', 'Hazard Plate', 'Warning stripes, four screws', 'qubodup', 'CC0', 'https://opengameart.org/content/space-blocks'],
+  ['candy-swirl', 'candy-swirl', 'Candy Swirl', 'Hard candy with a swirl', 'pzUH', 'CC0', 'https://opengameart.org/content/candy-button-pack'],
+  ['cut-gem', 'cut-gem', 'Cut Gem', 'Square gem, small sparkles', 'Sylly', 'CC0', 'https://opengameart.org/content/gem-match-3-set'],
+  ['painted-crate', 'painted-crate', 'Painted Crate', 'Hand-drawn wooden box', 'Cpt_Flash', 'CC0', 'https://opengameart.org/content/2d-wooden-box'],
+  ['truffle-box', 'truffle-box', 'Truffle Box', 'Hearts, drizzle, sprinkles', 'Darkvinter', 'CC BY 4.0', 'https://opengameart.org/content/neapolitan-dessert-game-kit-ui'],
+  ['temple-carving', 'temple-carving', 'Temple Carving', 'Pixel rings cut in stone', 'etqws3', 'CC0', 'https://opengameart.org/content/square-block-textures'],
+  ['folk-tile', 'folk-tile', 'Folk Tile', 'Pixel flower, checked frame', 'second', 'CC0', 'https://opengameart.org/content/leaning-into-the-grid-16x16-tiles'],
+  ['kaomoji', 'kaomoji', 'Kaomoji', 'A text face on every piece', 'Epic Runes', 'CC0', 'https://opengameart.org/content/match-tiles-emoji-asset-public-domain'],
+  ['w-candy-cane', 'candy-cane', 'Candy Cane', 'White and colored stripes', 'ambientCG', 'CC0', 'https://ambientcg.com/view?id=Candy001'],
+  ['w-ice-block', 'ice-block', 'Ice Block', 'Frosted edge, real ice', 'ambientCG', 'CC0', 'https://ambientcg.com/view?id=Ice002'],
+  ['w-ornament', 'ornament', 'Snowflake Ornament', 'Engraved, for winter', 'ambientCG', 'CC0', 'https://ambientcg.com/view?id=ChristmasTreeOrnament022'],
+  ['w-agate', 'agate', 'Agate', 'Polished stone, wavy bands', 'ambientCG', 'CC0', 'https://ambientcg.com/view?id=Onyx006'],
+  ['w-terrazzo', 'terrazzo', 'Terrazzo', 'Stone chips, polished', 'ambientCG', 'CC0', 'https://ambientcg.com/view?id=Terrazzo018'],
+  ['w-old-paint', 'old-paint', 'Peeling Paint', 'Worn paint on steel', 'ambientCG', 'CC0', 'https://ambientcg.com/view?id=Metal064'],
+  ['w-dark-marble', 'dark-marble', 'Dark Marble', 'Black stone, colored veins', 'ambientCG', 'CC0', 'https://ambientcg.com/view?id=Marble016'],
+  ['w-tufted-leather', 'tufted-leather', 'Tufted Leather', 'Padded, with a button', 'ambientCG', 'CC0', 'https://ambientcg.com/view?id=Leather037'],
+  ['w-tread-plate', 'tread-plate', 'Tread Plate', 'Painted steel, four rivets', 'Rob Tuytel (Poly Haven)', 'CC0', 'https://polyhaven.com/a/metal_plate'],
+  ['w-picnic', 'picnic', 'Picnic Cloth', 'Checked fabric, stitched', 'colormass, Rico Cilliers (Poly Haven)', 'CC0', 'https://polyhaven.com/a/gingham_check'],
+  ['w-denim-patch', 'denim-patch', 'Denim Patch', 'Double seam, copper rivet', 'colormass, Rico Cilliers (Poly Haven)', 'CC0', 'https://polyhaven.com/a/denim_fabric_03'],
+  ['w-waffle-knit', 'waffle-knit', 'Waffle Cotton', 'Soft fabric, deep squares', 'colormass, Rico Cilliers (Poly Haven)', 'CC0', 'https://polyhaven.com/a/waffle_pique_cotton']
 ];
 // [id (kept for saved settings), file name, name, description, author, license, source]
 for (const [id, fname, name, desc, author, license, url] of COMMUNITY) {
@@ -99,7 +197,7 @@ for (const [id, fname, name, desc, author, license, url] of COMMUNITY) {
   b.title = `Author: ${author} · License: ${license}`;
   const th = document.createElement('span');
   th.className = 'thumb';
-  th.style.backgroundImage = `url(${file})`;
+  addThumb(id, th, fname, () => file);
   const nm = document.createElement('b');
   nm.textContent = name;
   const sm = document.createElement('small');
@@ -107,11 +205,12 @@ for (const [id, fname, name, desc, author, license, url] of COMMUNITY) {
   b.append(th, nm, sm);
   $('communityPresets').appendChild(b);
 }
+foldGrid($('communityPresets'), 8);
 
 function refreshThumbs() {
-  $('thumbSade').style.backgroundImage = `url(${SkinLib.flatSheet(SADE_PALETTE, 2).hd})`;
-  $('thumbDuz').style.backgroundImage = `url(${SkinLib.flatSheet(SADE_PALETTE, 0).hd})`;
-  $('thumbMono').style.backgroundImage = `url(${SkinLib.flatSheet(SkinLib.monoColors(monoColor), 2).hd})`;
+  $('thumbSade').style.backgroundImage = `url(${SkinLib.flatSheet(SADE_PALETTE, 2, true).hd})`;
+  $('thumbDuz').style.backgroundImage = `url(${SkinLib.flatSheet(SADE_PALETTE, 0, true).hd})`;
+  $('thumbMono').style.backgroundImage = `url(${SkinLib.flatSheet(SkinLib.monoColors(monoColor), 2, true).hd})`;
 }
 
 // Mono color buttons
@@ -146,12 +245,16 @@ async function setMonoColor(hex) {
 //   'ours'    = our ghost (frame + hatching), colorless
 //   'piece'   = our ghost, in the falling piece's color, transparent (ghostAlpha)
 //   'tp-skin' = the piece of the skin you use, in the falling piece's color, transparent (ghostAlpha)
+//   'frame'   = only an outline in the piece's color (ghostAlpha)
+//   'skin-frame' = only the border of the skin's piece, made by inject.js while the game loads (ghostAlpha)
 // The old tp-tetrio / tp-sade / tp-duz choices count as tp-skin.
 const GHOST_COLORS = [['', 'Default (white)'], ['#000000', 'Black'], ['#3a3d45', 'Dark gray'], ['#4a6fc7', 'Blue'], ['#d9545b', 'Red']];
 const GHOST_STYLES = [
   ['ours', 'Our ghost', 'colorless'],
   ['piece', 'Our ghost', 'in the piece\'s color'],
-  ['tp-skin', 'The skin\'s piece', 'transparent, colored']
+  ['tp-skin', 'The skin\'s piece', 'transparent, colored'],
+  ['frame', 'Frame', 'only the outline'],
+  ['skin-frame', 'The skin\'s frame', 'made from the skin\'s border']
 ];
 const isGhostStyle = (v) => GHOST_STYLES.some(([id]) => id === v);
 const normGhost = (g) => (typeof g === 'string' && g.startsWith('tp-') ? 'tp-skin' : g);
@@ -190,6 +293,15 @@ function drawGhostStyleThumb(canvas, id) {
       ctx.beginPath(); ctx.rect(x, y, s, s); ctx.clip();
       ctx.globalAlpha *= 0.55; ctx.lineWidth = 2;
       for (let d = -s; d < s; d += 6) { ctx.beginPath(); ctx.moveTo(x + d, y + s); ctx.lineTo(x + d + s, y); ctx.stroke(); }
+    } else if (id === 'frame') { // a thin outline, almost empty inside
+      ctx.fillStyle = c; ctx.globalAlpha = 0.13; ctx.fillRect(x + 0.5, y + 0.5, s - 1, s - 1);
+      ctx.globalAlpha = 0.85; ctx.strokeStyle = c; ctx.lineWidth = 1.5; ctx.strokeRect(x + 1.25, y + 1.25, s - 2.5, s - 2.5);
+    } else if (id === 'skin-frame') { // a block's own border: round corners, light top, dark bottom
+      const g = ctx.createLinearGradient(0, y, 0, y + s);
+      g.addColorStop(0, SkinLib.shade(c, 1.3)); g.addColorStop(0.45, c); g.addColorStop(1, SkinLib.shade(c, 0.5));
+      ctx.beginPath(); ctx.roundRect(x + 1.75, y + 1.75, s - 3.5, s - 3.5, 3.5);
+      ctx.globalAlpha = 0.13; ctx.fillStyle = c; ctx.fill();
+      ctx.globalAlpha = 0.95; ctx.strokeStyle = g; ctx.lineWidth = 3; ctx.stroke();
     } else { // the piece itself, 50% transparent (light top / dark bottom edge)
       ctx.globalAlpha = 0.5;
       ctx.fillStyle = c; ctx.fillRect(x, y, s, s);
@@ -222,7 +334,7 @@ function markGhostSwatch() {
   ghostRow.querySelectorAll('.swatch').forEach((b) => b.classList.toggle('active', b.dataset.color === ghostColor));
   ghostStylesBox.querySelectorAll('.gstyle').forEach((b) => b.classList.toggle('active', b.dataset.color === ghostColor));
   if (/^#[0-9a-f]{6}$/.test(ghostColor)) $('ghostCustom').value = ghostColor;
-  const own = ghostColor === 'piece' || ghostColor === 'tp-skin'; // only these two are drawn with our opacity
+  const own = isGhostStyle(ghostColor) && ghostColor !== 'ours'; // these are drawn with our opacity
   $('ghostAlpha').disabled = !own;
   $('ghostAlphaBox').style.opacity = own ? '' : '.5';
 }
@@ -237,7 +349,9 @@ $('ghostAlpha').addEventListener('change', async () => {
   await chrome.storage.local.set({ ghostAlpha: Number($('ghostAlpha').value) / 100 });
   setMsg(`Ghost opacity set to ${$('ghostAlpha').value}%. Reload the TETR.IO tab.`, 'ok');
 });
-chrome.storage.local.get('ghostAlpha').then(({ ghostAlpha }) => renderGhostAlpha(ghostAlpha));
+// The small settings of the Skin tab, read once
+const firstRead = chrome.storage.local.get(['ghostAlpha', 'ghostColor', 'ghostOurs', 'monoColor', 'needsReload']);
+firstRead.then(({ ghostAlpha }) => renderGhostAlpha(ghostAlpha));
 
 // Our ghost, white and ready for the game (128/256). Stored when a ghost type is picked; the add-on uses it
 // as the ghost even with no skin selected.
@@ -299,7 +413,7 @@ async function setGhostColor(hex) {
   }
 }
 
-chrome.storage.local.get(['ghostColor', 'ghostOurs']).then(async ({ ghostColor: saved, ghostOurs }) => {
+firstRead.then(async ({ ghostColor: saved, ghostOurs }) => {
   if (typeof saved === 'string') ghostColor = normGhost(saved);
   // Move a choice left from an old version to the new layout (tp-tetrio/tp-sade/tp-duz → tp-skin, our ghost image)
   if (saved !== ghostColor || (isGhostStyle(ghostColor) && !ghostOurs)) {
@@ -308,10 +422,10 @@ chrome.storage.local.get(['ghostColor', 'ghostOurs']).then(async ({ ghostColor: 
   markGhostSwatch();
 });
 
-chrome.storage.local.get('monoColor').then(({ monoColor: saved }) => {
+firstRead.then(({ monoColor: saved }) => {
   if (saved) monoColor = saved;
   markMonoSwatch();
-  refreshThumbs();
+  onTab('skin', refreshThumbs);
 });
 
 function colorName(hex) {
@@ -395,7 +509,7 @@ function setMsg(text, kind = '') {
 // When a setting that affects the game is saved, the reload button at the top turns amber.
 // The game page stores a fingerprint of the settings it was loaded with (loadedSig, bridge.js / main.js); if the
 // current settings give the same one, nothing is waiting (e.g. a setting was turned on and off again).
-const GAME_KEYS = new Set(['master', 'skin', 'bg', 'board', 'sfx', 'game', 'garbage', 'theme', 'music', 'ghostColor', 'ghostOurs', 'ghostAlpha']);
+const GAME_KEYS = new Set(['master', 'skin', 'bg', 'board', 'sfx', 'game', 'garbage', 'theme', 'music', 'ghostColor', 'ghostOurs', 'ghostAlpha', 'live']);
 function setPending(on) {
   const b = $('reload');
   b.classList.toggle('pending', !!on);
@@ -405,7 +519,7 @@ function setPending(on) {
 }
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local') return;
-  if (changes.skin && typeof renderGarbage === 'function') renderGarbage(); // "From skin" previews
+  if (changes.skin) { skinRead = null; renderGarbage(); } // "From skin" previews
   if (Object.keys(changes).some((k) => GAME_KEYS.has(k) || k.startsWith('sfxf_') || k.startsWith('musf_'))) {
     checkPendingSoon();
   } else if (changes.loadedSig) {
@@ -423,7 +537,7 @@ function checkPendingSoon() {
     if (!!needsReload !== on) await chrome.storage.local.set({ needsReload: on });
   }, 150);
 }
-chrome.storage.local.get('needsReload').then(({ needsReload }) => setPending(!!needsReload));
+firstRead.then(({ needsReload }) => setPending(!!needsReload));
 
 // ---- Two panels open at once (popup + large window) ----
 // Each tab keeps its settings in memory. When another panel saves, take its version over, otherwise the next save
@@ -481,8 +595,14 @@ function drawPreview(canvasId, dataUrl, type) {
   img.src = dataUrl;
 }
 
-async function renderStatus() {
-  const { skin } = await chrome.storage.local.get('skin');
+// got: { skin, mySkins, myGhosts } if they were just read
+let statusRun = 0;
+async function renderStatus(got) {
+  if (!tabOpened.has('skin')) return; // done when the tab is opened
+  const run = ++statusRun;
+  const all = got || await chrome.storage.local.get(['skin', 'mySkins', 'myGhosts']);
+  if (run !== statusRun) return; // a newer one is under way
+  const { skin } = all;
   const on = !!skin && skin.enabled !== false;
   // Thumbnail in the status card: the selected skin
   const th = $('statusThumb');
@@ -493,8 +613,12 @@ async function renderStatus() {
     th.classList.add('def');
     th.textContent = 'TETR.IO';
   } else if (skin.preset) {
-    const src = document.querySelector(`.preset[data-preset="${skin.preset}"] .thumb`);
-    if (src) th.style.backgroundImage = src.style.backgroundImage;
+    loadThumb(skin.preset).then(() => { // may not be there yet
+      const src = document.querySelector(`.preset[data-preset="${skin.preset}"] .thumb`);
+      if (!src || run !== statusRun) return;
+      th.style.backgroundImage = src.style.backgroundImage;
+      th.classList.toggle('small', src.classList.contains('small'));
+    });
   } else if (skin.minos) {
     th.style.backgroundImage = `url(${skin.minos.hd})`;
     if (skin.minos.type === 'connected') th.classList.add('conn');
@@ -516,8 +640,8 @@ async function renderStatus() {
     if (!on) parts.push('OFF');
     $('statusSub').textContent = parts.filter(Boolean).join(' · ');
   }
-  renderSkinLib();
-  renderGhostLib();
+  renderSkinLib(all);
+  renderGhostLib(all);
 }
 
 const TYPE_SELECT = { minos: 'minoType', ghost: 'ghostType' };
@@ -620,9 +744,9 @@ const makeThumb = (url, w = 360) => new Promise((resolve) => {
 async function addBgToLib(bg) {
   if (!bg || !bg.url) return null;
   const { myBgs = [] } = await chrome.storage.local.get('myBgs');
-  const hit = myBgs.find((b) => b.url === bg.url);
+  const hit = myBgs.find((b) => b.url === bg.url && !b.video && !bg.video);
   if (hit) return hit.id;
-  const item = { id: newId(), name: bg.name || 'Background', url: bg.url, thumb: await makeThumb(bg.url), width: bg.width, height: bg.height, savedAt: Date.now() };
+  const item = { id: newId(), name: bg.name || 'Background', url: bg.url, thumb: await makeThumb(bg.url), width: bg.width, height: bg.height, savedAt: Date.now(), ...(bg.video ? { video: bg.video } : null) };
   await chrome.storage.local.set({ myBgs: [item, ...myBgs] });
   return item.id;
 }
@@ -649,9 +773,49 @@ function delButton(onDelete) {
   return d;
 }
 
-async function renderSkinLib() {
-  const { mySkins = [], skin } = await chrome.storage.local.get(['mySkins', 'skin']);
+// Small picture of an uploaded sheet (the block area of a simple sheet, the top of a connected one); null if it can't be read
+async function smallSheet(url, type) {
+  const img = await loadImg(url);
+  if (!img) return null;
+  const c = document.createElement('canvas'), w = img.naturalWidth * (type === 'connected' ? 1 : 480 / 512);
+  c.width = 320; c.height = 128;
+  const x = c.getContext('2d');
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(img, 0, 0, w, w * 0.4, 0, 0, 320, 128);
+  const blob = await new Promise((resolve) => c.toBlob(resolve, 'image/webp', 0.9));
+  return blob && URL.createObjectURL(blob);
+}
+// Cards of uploaded skins and ghosts: the picture is made when the card comes into view and kept while the panel is open
+const smallSheets = new Map(); // library id -> { of: sheet, url: promise }
+const libSeen = new IntersectionObserver((list) => {
+  for (const e of list) {
+    if (!e.isIntersecting) continue;
+    libSeen.unobserve(e.target);
+    const { id, sheet } = e.target.libPic;
+    let s = smallSheets.get(id);
+    if (!s || s.of !== sheet.hd) smallSheets.set(id, s = { of: sheet.hd, url: smallSheet(sheet.hd, sheet.type) });
+    s.url.then((url) => { if (url) e.target.style.backgroundImage = `url(${url})`; });
+  }
+}, { rootMargin: '150px' });
+function libThumb(id, sheet, cls = '') {
+  const th = document.createElement('span');
+  th.className = 'thumb small' + cls;
+  th.libPic = { id, sheet };
+  libSeen.observe(th);
+  return th;
+}
+// The cards are built again only if the list itself changed; otherwise just the mark moves
+const libKeys = new Map();
+const sameLib = (box, key) => { const same = libKeys.get(box) === key; libKeys.set(box, key); return same; };
+
+async function renderSkinLib(got) {
+  const { mySkins = [], skin } = got || await chrome.storage.local.get(['mySkins', 'skin']);
   const box = $('mySkins');
+  const isOn = (s) => !!skin && !skin.preset && skin.libId === s.id;
+  if (sameLib(box, JSON.stringify(mySkins.map((s) => [s.id, s.name, s.minos.type, s.minos.hd.length, !!s.ghost])))) {
+    mySkins.forEach((s, i) => box.children[i].firstChild.classList.toggle('active', isOn(s)));
+    return;
+  }
   box.textContent = '';
   $('mySkinsEmpty').style.display = mySkins.length ? 'none' : '';
   for (const s of mySkins) {
@@ -660,10 +824,8 @@ async function renderSkinLib() {
     const b = document.createElement('button');
     b.className = 'preset';
     b.type = 'button';
-    b.classList.toggle('active', !!skin && !skin.preset && skin.libId === s.id);
-    const th = document.createElement('span');
-    th.className = 'thumb' + (s.minos.type === 'connected' ? ' conn' : '');
-    th.style.backgroundImage = `url(${s.minos.hd})`;
+    b.classList.toggle('active', isOn(s));
+    const th = libThumb(s.id, s.minos);
     const nm = document.createElement('b');
     nm.textContent = s.name;
     nm.title = s.name;
@@ -686,9 +848,14 @@ async function addGhostToLib(name, ghost) {
   return item.id;
 }
 
-async function renderGhostLib() {
-  const { myGhosts = [], skin } = await chrome.storage.local.get(['myGhosts', 'skin']);
+async function renderGhostLib(got) {
+  const { myGhosts = [], skin } = got || await chrome.storage.local.get(['myGhosts', 'skin']);
   const box = $('myGhosts');
+  const isOn = (g) => !!skin && !!skin.ghost && skin.ghost.hd === g.ghost.hd && !isGhostStyle(ghostColor);
+  if (sameLib(box, JSON.stringify(myGhosts.map((g) => [g.id, g.name, g.ghost.type, g.ghost.hd.length])))) {
+    myGhosts.forEach((g, i) => box.children[i].firstChild.classList.toggle('active', isOn(g)));
+    return;
+  }
   box.textContent = '';
   $('myGhostsBox').hidden = !myGhosts.length;
   for (const g of myGhosts) {
@@ -697,10 +864,8 @@ async function renderGhostLib() {
     const b = document.createElement('button');
     b.className = 'preset';
     b.type = 'button';
-    b.classList.toggle('active', !!skin && !!skin.ghost && skin.ghost.hd === g.ghost.hd && !isGhostStyle(ghostColor));
-    const th = document.createElement('span');
-    th.className = 'thumb ghostThumb' + (g.ghost.type === 'connected' ? ' conn' : '');
-    th.style.backgroundImage = `url(${g.ghost.hd})`;
+    b.classList.toggle('active', isOn(g));
+    const th = libThumb(g.id, g.ghost, ' ghostThumb');
     const nm = document.createElement('b');
     nm.textContent = g.name;
     nm.title = g.name;
@@ -763,9 +928,13 @@ async function deleteLibSkin(id) {
   renderStatus();
 }
 
-async function renderBgLib() {
-  const { myBgs = [], bg } = await chrome.storage.local.get(['myBgs', 'bg']);
+async function renderBgLib(got) {
+  const { myBgs = [], bg } = got || await chrome.storage.local.get(['myBgs', 'bg']);
   const box = $('myBgs');
+  if (sameLib(box, JSON.stringify(myBgs.map((b) => [b.id, b.name, !!b.thumb])))) {
+    myBgs.forEach((b, i) => box.children[i].firstChild.classList.toggle('active', !!bg && bg.libId === b.id));
+    return;
+  }
   box.textContent = '';
   box.style.display = myBgs.length ? '' : 'none';
   for (const it of myBgs) {
@@ -788,13 +957,63 @@ async function renderBgLib() {
   }
 }
 
+// Ready wallpapers: presets/bg/<id>.webp, small picture <id>-s.webp. In "bg" they have libId 'ready-<id>'.
+const READY_BGS = [
+  ['kedi-pencere', 'Window cats'],
+  ['uzay-kedi', 'Space cat'],
+  ['bulut-koyun', 'Cloud sheep'],
+  ['tavsan-ay', 'Moon bunnies'],
+  ['ayicik', 'Teddy bears'],
+  ['penguen', 'Penguins'],
+  ['mantar-orman', 'Mushroom forest'],
+  ['kurbaga', 'Pond frogs'],
+  ['cicek-tarla', 'Smiling flowers'],
+  ['dondurma', 'Ice cream mountains']
+];
+for (const [id, name] of READY_BGS) {
+  const wrap = document.createElement('div');
+  wrap.className = 'libItem';
+  const b = document.createElement('button');
+  b.className = 'pick';
+  b.type = 'button';
+  b.title = name;
+  b.dataset.ready = id;
+  const img = document.createElement('img');
+  img.alt = name;
+  img.loading = 'lazy';
+  img.decoding = 'async';
+  img.src = `presets/bg/${id}-s.webp`;
+  b.appendChild(img);
+  b.addEventListener('click', () => useReadyBg(id, name));
+  wrap.append(b);
+  $('readyBgs').appendChild(wrap);
+}
+
+async function useReadyBg(id, name) {
+  try {
+    const blob = await (await fetch(chrome.runtime.getURL(`presets/bg/${id}.webp`))).blob();
+    const url = await new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(r.result);
+      r.onerror = () => reject(r.error);
+      r.readAsDataURL(new Blob([blob], { type: 'image/webp' })); // the game only takes data:image/...
+    });
+    await chrome.storage.local.set({ bg: { url, width: 1920, height: 1080, name, libId: 'ready-' + id, enabled: true, savedAt: Date.now() } });
+    setMsg(`Background "${name}" selected. Reload the TETR.IO tab.`, 'ok');
+  } catch (e) {
+    setMsg('Couldn\'t save the background: ' + (e.message || e), 'err');
+  }
+  renderBg();
+}
+
 async function useLibBg(id) {
   const { myBgs = [] } = await chrome.storage.local.get('myBgs');
   const it = myBgs.find((x) => x.id === id);
   if (!it) return;
-  await chrome.storage.local.set({ bg: { url: it.url, width: it.width, height: it.height, name: it.name, libId: it.id, enabled: true, savedAt: Date.now() } });
+  await chrome.storage.local.set({ bg: { url: it.url, width: it.width, height: it.height, name: it.name, libId: it.id, enabled: true, savedAt: Date.now(), ...(it.video ? { video: it.video } : null) } });
   setMsg(`Background "${it.name}" selected. Reload the TETR.IO tab.`, 'ok');
-  renderBg();
+  await renderBg();
+  if (it.video) document.dispatchEvent(new CustomEvent('tskin:live-video', { detail: { keep: true } }));
 }
 
 async function deleteLibBg(id) {
@@ -807,13 +1026,17 @@ async function deleteLibBg(id) {
   } else {
     setMsg(`"${it ? it.name : 'Background'}" deleted.`, 'ok');
   }
+  if (it) dropVideo(it.video);
   renderBg();
 }
 
 // Move a skin / background uploaded before this feature into the library
-async function migrateLib() {
-  const { skin, bg } = await chrome.storage.local.get(['skin', 'bg']);
-  if (skin && !skin.preset && skin.minos && !skin.libId) {
+// got: what was read at the start; true if something was changed
+async function migrateLib(got) {
+  const { skin, bg } = got;
+  const old = (s) => s && !s.preset && s.minos && !s.libId;
+  if (!old(skin) && !(bg && bg.url && !bg.libId) && !(got.myBgs || []).some((b) => !b.thumb)) return false;
+  if (old(skin)) {
     skin.libId = await addSkinToLib(skin);
     await chrome.storage.local.set({ skin });
   }
@@ -827,6 +1050,7 @@ async function migrateLib() {
     for (const b of myBgs) if (!b.thumb) b.thumb = await makeThumb(b.url);
     await chrome.storage.local.set({ myBgs });
   }
+  return true;
 }
 
 $('save').addEventListener('click', async () => {
@@ -929,6 +1153,10 @@ function showTab(id) {
   });
   document.querySelectorAll('section[data-tab]').forEach((s) => s.classList.toggle('on', s.dataset.tab === id));
   try { localStorage.setItem('tskinTab', id); } catch (_) { /* ignore */ }
+  tabOpened.add(id);
+  const wait = tabWait.get(id) || [];
+  tabWait.delete(id);
+  for (const fn of wait) fn();
 }
 document.querySelectorAll('nav.tabs button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 // Left / right arrows, Home and End move between tabs
@@ -983,8 +1211,14 @@ function bgFromFile(file) {
   });
 }
 
-async function renderBg() {
-  const { bg } = await chrome.storage.local.get('bg');
+async function renderBg(got) {
+  if (!tabOpened.has('skin')) return; // done when the tab is opened
+  const all = got || await chrome.storage.local.get(['bg', 'myBgs']);
+  const { bg } = all;
+  // live.js shows the picture in the "Your picture" scenes
+  const mine = bg && (all.myBgs || []).find((b) => b.id === bg.libId);
+  window.TSkinPicture = bg && bg.url ? { url: bg.url, thumb: (mine && mine.thumb) || bg.url, video: bg.video || null } : null;
+  document.dispatchEvent(new Event('tskin:picture'));
   $('bgPreview').classList.toggle('show', !!bg);
   $('bgEnabled').checked = bg ? bg.enabled !== false : true;
   $('bgEnabled').disabled = !bg;
@@ -993,15 +1227,83 @@ async function renderBg() {
   if (bg) {
     // If it's in the list, the large preview is hidden (no need to decode the full image for nothing)
     if (bg.libId) $('bgImg').removeAttribute('src'); else $('bgImg').src = bg.url;
-    const kb = Math.round(bg.url.length * 0.75 / 1024);
+    const kb = Math.round((bg.video ? bg.video.size : bg.url.length * 0.75) / 1024);
     $('bgMeta').textContent = `${bg.name || 'Background'} · ${bg.width}×${bg.height} · ~${kb} KB` +
       (bg.enabled === false ? ' · OFF' : '');
   }
-  renderBgLib();
+  for (const b of $('readyBgs').querySelectorAll('.pick')) b.classList.toggle('active', !!bg && bg.libId === 'ready-' + b.dataset.ready);
+  renderBgLib(all);
+}
+
+// ---- Moving wallpaper: MP4, WebM or GIF ----
+// The file is stored like a song (music.js: TSkinFiles, id video-*). Its first frame is an ordinary background, so
+// everything that can't play it shows that; bg.video = { id, type, name, size }. The "Your picture" scenes play it.
+const MOVING = { mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', gif: 'image/gif' };
+const movingType = (f) => (Object.values(MOVING).includes(f.type) ? f.type : MOVING[(/\.(\w+)$/.exec(f.name) || [])[1]?.toLowerCase()] || null);
+
+function videoStill(file, type) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(new Blob([file], { type })), el = document.createElement('video');
+    const end = (f, v) => { clearTimeout(timer); el.onerror = el.onloadeddata = el.onseeked = null; el.removeAttribute('src'); el.load(); URL.revokeObjectURL(url); f(v); };
+    const bad = () => end(reject, new Error('unreadable'));
+    const timer = setTimeout(bad, 20000);
+    el.muted = true;
+    el.preload = 'auto';
+    el.onerror = bad;
+    el.onloadeddata = () => {
+      if (!el.videoWidth) { bad(); return; } // only sound, or a codec that isn't there
+      el.onseeked = () => {
+        try {
+          const k = Math.min(1, 1920 / el.videoWidth), c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round(el.videoWidth * k));
+          c.height = Math.max(1, Math.round(el.videoHeight * k));
+          c.getContext('2d').drawImage(el, 0, 0, c.width, c.height);
+          end(resolve, { url: c.toDataURL('image/jpeg', 0.88), width: c.width, height: c.height });
+        } catch (_) { bad(); }
+      };
+      el.currentTime = 0.05; // the very first frame is often black
+    };
+    el.src = url;
+  });
+}
+
+async function handleMovingFile(file) {
+  if (!file) return;
+  $('bgVideoFile').value = '';
+  const type = movingType(file);
+  if (!type) { setMsg('Only MP4, WebM and GIF files can be used as a moving wallpaper.', 'err'); return; }
+  if (file.size > 60 * 1024 * 1024) { setMsg('This file is too large. A moving wallpaper can be up to 60 MB.', 'err'); return; }
+  setMsg('Processing moving wallpaper…');
+  let still = null;
+  try { still = type === 'image/gif' ? await bgFromFile(file) : await videoStill(file, type); } catch (_) { /* below */ }
+  if (!still) { setMsg('This file can\'t be played. Try an MP4 (H.264) or WebM video.', 'err'); return; }
+  const video = { id: 'video-' + newId(), type, name: file.name.slice(0, 200), size: file.size };
+  try {
+    await TSkinFiles.write(video.id, file);
+    const bg = { ...still, name: file.name.replace(/\.[^.]+$/, ''), enabled: true, savedAt: Date.now(), video };
+    bg.libId = await addBgToLib(bg);
+    await chrome.storage.local.set({ bg });
+  } catch (_) {
+    await dropVideo(video);
+    setMsg('Couldn\'t save the moving wallpaper. Is the disk full?', 'err');
+    return;
+  }
+  await renderBg();
+  document.dispatchEvent(new CustomEvent('tskin:live-video', { detail: { msg: 'Moving wallpaper saved and turned on.' } })); // live.js turns it on
+  setMsg('Moving wallpaper saved and turned on. Reload the TETR.IO tab.', 'ok');
+}
+
+// Deletes the file unless a background still uses it
+async function dropVideo(video) {
+  if (!video || !video.id) return;
+  const { bg, myBgs = [] } = await chrome.storage.local.get(['bg', 'myBgs']);
+  if ([bg, ...myBgs].some((b) => b && b.video && b.video.id === video.id)) return;
+  await TSkinFiles.remove(video.id).catch(() => {});
 }
 
 async function handleBgFile(file) {
   if (!file) return;
+  if (movingType(file)) { $('bgFile').value = ''; handleMovingFile(file); return; }
   setMsg('Processing background…');
   try {
     const res = await bgFromFile(file);
@@ -1016,9 +1318,9 @@ async function handleBgFile(file) {
   renderBg();
 }
 
-(() => {
-  const label = $('bgDrop');
-  $('bgFile').addEventListener('change', () => handleBgFile($('bgFile').files[0]));
+for (const [box, input, take] of [['bgDrop', 'bgFile', handleBgFile], ['bgVideoDrop', 'bgVideoFile', handleMovingFile]]) {
+  const label = $(box);
+  $(input).addEventListener('change', () => take($(input).files[0]));
   ['dragenter', 'dragover'].forEach((ev) => label.addEventListener(ev, (e) => {
     e.preventDefault();
     label.classList.add('drag');
@@ -1027,8 +1329,8 @@ async function handleBgFile(file) {
     e.preventDefault();
     label.classList.remove('drag');
   }));
-  label.addEventListener('drop', (e) => handleBgFile(e.dataTransfer.files[0]));
-})();
+  label.addEventListener('drop', (e) => take(e.dataTransfer.files[0]));
+}
 
 $('bgEnabled').addEventListener('change', async () => {
   const { bg } = await chrome.storage.local.get('bg');
@@ -1040,7 +1342,9 @@ $('bgEnabled').addEventListener('change', async () => {
 });
 
 $('bgRemove').addEventListener('click', async () => {
+  const { bg } = await chrome.storage.local.get('bg');
   await chrome.storage.local.remove('bg');
+  if (bg) dropVideo(bg.video);
   setMsg('Background removed (still in the list); the game\'s own backgrounds will return. Reload the TETR.IO tab.', 'ok');
   renderBg();
 });
@@ -1083,11 +1387,13 @@ const loadImg = (url) => new Promise((resolve) => {
 });
 // Block sheet of the selected skin for previews (simple/tetrio type only; otherwise the game's own skin is used)
 let gbSkinSheet = { key: null, img: null };
+let skinRead = null; // the selected skin, read once until it changes
 async function currentSkinSheet() {
-  const { skin } = await chrome.storage.local.get('skin');
+  if (!skinRead) skinRead = chrome.storage.local.get('skin');
+  const { skin } = await skinRead;
   const m = skin && skin.enabled !== false && skin.minos && skin.minos.type === 'tetrio' ? skin.minos : null;
   const url = m ? (m.hd || m.uhd) : null;
-  if (gbSkinSheet.key !== url) gbSkinSheet = { key: url, img: url ? await loadImg(url) : null };
+  if (gbSkinSheet.key !== url) gbSkinSheet = { key: url, img: url ? loadImg(url) : null };
   return gbSkinSheet.img;
 }
 // The selected skin's own garbage block (4th column, 2nd row)
@@ -1130,8 +1436,9 @@ async function drawGbThumb(canvas, id, garbage) {
 }
 
 let gbButtonsBuilt = false;
-async function renderGarbage() {
-  const garbage = normGarbage((await chrome.storage.local.get('garbage')).garbage);
+async function renderGarbage(got) {
+  if (!tabOpened.has('skin')) return; // done when the tab is opened
+  const garbage = normGarbage((got || await chrome.storage.local.get('garbage')).garbage);
   const active = garbage && garbage.preset ? garbage.preset : 'default';
   const box = $('gbPresets');
   if (!gbButtonsBuilt) {
@@ -1177,7 +1484,9 @@ async function renderGarbage() {
     const id = b.dataset.gb;
     b.classList.toggle('active', id === active);
     if (id === 'custom') b.style.display = garbage && garbage.custom ? '' : 'none';
-    drawGbThumb(b.querySelector('canvas'), id, garbage);
+    // only these two can change; the others are drawn once
+    if (id === 'skin' || id === 'custom' ? b.style.display !== 'none' : !b.dataset.drawn) drawGbThumb(b.querySelector('canvas'), id, garbage);
+    b.dataset.drawn = '1';
   }
   const used = active !== 'default' || fade.on;
   $('gbEnabled').checked = used && garbage.enabled !== false;
@@ -1308,4 +1617,12 @@ $('gbEnabled').addEventListener('change', async () => {
   setMsg(garbage.enabled ? 'Garbage skin turned on. Reload the TETR.IO tab.' : 'Garbage skin turned off. Reload the TETR.IO tab.', 'ok');
 });
 
-migrateLib().catch(() => {}).then(() => { renderStatus(); renderBg(); renderGarbage(); });
+onTab('skin', async () => {
+  const keys = ['skin', 'mySkins', 'myGhosts', 'bg', 'myBgs', 'garbage'];
+  let all = await chrome.storage.local.get(keys);
+  if (await migrateLib(all).catch(() => true)) all = await chrome.storage.local.get(keys);
+  if (!skinRead) skinRead = Promise.resolve(all);
+  renderStatus(all);
+  renderBg(all);
+  requestIdleCallback(() => renderGarbage(), { timeout: 300 });
+});

@@ -1,6 +1,6 @@
 """Project tool (Python 3, no packages needed).
 
-  python tools/build.py sync    copy the shared files from extension/ to desktop/app/
+  python tools/build.py sync    copy the shared files from extension/ to desktop/app/ (and list scenes/ in the manifest)
   python tools/build.py check   the copies are identical, every translation row is complete, versions match
   python tools/build.py zip     check, then write dist/*.zip and verify what is inside
 """
@@ -12,8 +12,8 @@ APP = os.path.join(ROOT, 'desktop', 'app')
 
 # extension/ is the source; the desktop version uses the same files
 PANEL = ['board.js', 'clean.js', 'combogen.js', 'general.js', 'i18n-data.js', 'i18n.js', 'icon48.png', 'icon128.png',
-         'music.js', 'payload.js', 'popup.html', 'popup.js', 'sfx.js', 'skinlib.js', 'theme.js']
-TSKIN = ['gamelang-data.js', 'gamelang.js', 'inject.js', 'manifest.json', 'payload.js']
+         'live.js', 'livebg.js', 'music.js', 'payload.js', 'popup.html', 'popup.js', 'sfx.js', 'skinlib.js', 'theme.js']
+TSKIN = ['gamelang-data.js', 'gamelang.js', 'inject.js', 'livebg.js', 'manifest.json', 'payload.js']
 
 
 def read(p, mode='r'):
@@ -25,6 +25,8 @@ def shared():
     """(source, copy) pairs"""
     out = [(os.path.join(EXT, f), os.path.join(APP, 'panel', f)) for f in PANEL]
     out += [(os.path.join(EXT, f), os.path.join(APP, 'tskin', f)) for f in TSKIN]
+    for f in scenes():  # live backgrounds: the panel shows them all, the game gets the chosen one
+        out += [(os.path.join(EXT, 'scenes', f), os.path.join(APP, d, 'scenes', f)) for d in ('panel', 'tskin')]
     for d, _, files in os.walk(os.path.join(EXT, 'presets')):
         for f in files:
             p = os.path.join(d, f)
@@ -32,7 +34,36 @@ def shared():
     return out
 
 
+def scenes():
+    return sorted(f for f in os.listdir(os.path.join(EXT, 'scenes')) if f.endswith('.js'))
+
+
+# The browser runs these in the game page, in this order; the desktop version sends only the chosen scene
+MANIFEST = os.path.join(EXT, 'manifest.json')
+PAGE_JS = re.compile(r'"js": \["livebg\.js",[^\]]*\]')
+
+
+def page_js():
+    return '"js": ' + json.dumps(['livebg.js'] + ['scenes/' + f for f in scenes()] + ['inject.js'])
+
+
+def old_scenes():
+    """Copies of scenes that are no longer in extension/"""
+    keep = {dst for _, dst in shared()}
+    dirs = [os.path.join(APP, d, 'scenes') for d in ('panel', 'tskin')]
+    return [p for d in dirs if os.path.isdir(d) for p in (os.path.join(d, f) for f in os.listdir(d)) if p not in keep]
+
+
 def sync():
+    text = read(MANIFEST)
+    new = PAGE_JS.sub(lambda _: page_js(), text)
+    if new != text:
+        with open(MANIFEST, 'w', encoding='utf-8', newline='') as f:
+            f.write(new)
+        print('manifest.json: scenes listed')
+    for p in old_scenes():
+        os.remove(p)
+        print('removed', os.path.relpath(p, ROOT))
     for src, dst in shared():
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         if not os.path.exists(dst) or read(src, 'rb') != read(dst, 'rb'):
@@ -47,8 +78,45 @@ def panel_strings():
     return json.loads(r.stdout.decode('utf-8'))
 
 
+def live_problems(rows):
+    """Live backgrounds: LIST in livebg.js, scenes/, the still pictures and the translations belong together"""
+    code = ("const fs=require('fs'),d=process.argv[1];require(d+'/livebg.js');const L=globalThis.TSkinLive,list=L.LIST.map(e=>({...e}));"
+            "const out={list,files:{},bad:[]};for(const f of fs.readdirSync(d+'/scenes')){const n=L.LIST.length,add=L.add;let id=null;"
+            "L.add=(s)=>{id=s.id;out.files[f]={id:s.id,image:!!s.image,glsl:/vec3\\s+scene\\s*\\(/.test(s.glsl||'')};add(s)};"
+            "try{require(d+'/scenes/'+f)}catch(e){out.bad.push(f+': '+e.message)}L.add=add;if(!id)out.bad.push(f+' adds no scene')}"
+            "process.stdout.write(JSON.stringify(out))")
+    r = subprocess.run(['node', '-e', code, EXT], capture_output=True)
+    if r.returncode:
+        return ['livebg.js: ' + r.stderr.decode('utf-8', 'replace').strip()[:300]]
+    got = json.loads(r.stdout.decode('utf-8'))
+    bad = ['scenes/' + b for b in got['bad']]
+    texts = {row[0] for row in rows}
+    ids = [e['id'] for e in got['list']]
+    for e in got['list']:
+        i = e['id']
+        if not re.fullmatch(r'[a-z-]{1,40}', i) or ids.count(i) > 1:
+            bad.append(f'livebg.js: bad or repeated scene id {i!r}')
+        if i + '.js' not in got['files']:
+            bad.append(f'livebg.js lists {i}, but scenes/{i}.js is missing')
+        if not os.path.exists(os.path.join(EXT, 'presets', 'live', i + '.webp')):
+            bad.append(f'presets/live/{i}.webp is missing')
+        bad += [f'i18n-data.js: no translation for {i}: {e.get(k)!r}' for k in ('name', 'desc', 'group') if (k != 'group' or e.get(k)) and e.get(k) not in texts]
+    for f, s in got['files'].items():
+        if s['id'] + '.js' != f:
+            bad.append(f"scenes/{f} adds {s['id']!r}")
+        elif s['id'] not in ids:
+            bad.append(f'scenes/{f} is not in LIST (livebg.js)')
+        if not s['glsl']:
+            bad.append(f'scenes/{f} has no scene() function')
+        if s['image'] != s['id'].startswith('resim-'):
+            bad.append(f"scenes/{f}: image: true and the id resim-... belong together")
+    if page_js() not in read(MANIFEST):
+        bad.append('manifest.json does not list every scene (run: python tools/build.py sync)')
+    return bad
+
+
 def check():
-    bad = []
+    bad = [os.path.relpath(p, ROOT) + ' is not in extension/ (run: python tools/build.py sync)' for p in old_scenes()]
     for src, dst in shared():
         if not os.path.exists(dst) or read(src, 'rb') != read(dst, 'rb'):
             bad.append(f'{os.path.relpath(dst, ROOT)} differs from extension/ (run: python tools/build.py sync)')
@@ -62,7 +130,9 @@ def check():
                         bad.append(f'syntax error in {f}: {r.stderr.strip()[:300]}')
 
     holes = lambda s: sorted(re.findall(r'\{\d\}', s))
-    for row in panel_strings():
+    rows = panel_strings()
+    bad += live_problems(rows)
+    for row in rows:
         if len(row) != 7 or not all(row):
             bad.append(f'i18n-data.js: not 7 languages: {row[0][:60]!r}')
         elif any(holes(c) != holes(row[0]) for c in row):
@@ -131,9 +201,10 @@ def zips():
     check()
     docs = [(os.path.join(ROOT, 'LICENSE'), 'LICENSE'), (os.path.join(ROOT, 'PRIVACY.md'), 'PRIVACY.md')]
     readme = [(os.path.join(EXT, f), f) for f in ('README.txt', 'README.tr.txt')]
-    make_zip('tetrio-kit-extension.zip', list(tree(EXT, '')) + docs, ['manifest.json', 'popup.html', 'gamelang.js', 'README.txt', 'LICENSE'])
+    make_zip('tetrio-kit-extension.zip', list(tree(EXT, '')) + docs, ['manifest.json', 'popup.html', 'gamelang.js', 'README.txt', 'LICENSE'] + ['scenes/' + f for f in scenes()])
     make_zip('tetrio-kit-desktop.zip', list(tree(APP, 'app/')) + readme + docs,
-             ['app/main.js', 'app/package.json', 'app/panel/popup.html', 'app/tskin/inject.js', 'README.txt', 'LICENSE'])
+             ['app/main.js', 'app/package.json', 'app/panel/popup.html', 'app/tskin/inject.js', 'README.txt', 'LICENSE']
+             + ['app/%s/scenes/%s' % (d, f) for d in ('panel', 'tskin') for f in scenes()])
 
 
 if __name__ == '__main__':

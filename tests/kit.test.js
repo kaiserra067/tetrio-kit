@@ -141,7 +141,7 @@ test('every community skin has its file, credit, preview and translations', () =
   const texts = read('extension/i18n-data.js');
   const translated = (s) => texts.includes(`["${s}",`);
   const community = list('COMMUNITY');
-  assert.equal(community.length, 19);
+  assert.equal(community.length, 44);
   for (const [id, file, name, desc, author] of community) {
     const png = fs.readFileSync(path.join(root, 'extension/presets/skins', file + '.png'));
     assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [512, 512], id);
@@ -193,4 +193,22 @@ test('match labels: the chosen language is handed over, and taken back when off'
   assert.equal(Object.fromEntries(last.rows)['# COMBO'], '# KOMBO');
   box.TSkinGameLang.set({ on: false, lang: 'tr' });
   assert.equal(sent.at(-1), null);
+});
+
+test('a grid with its colors painted in is not painted over, and its options survive an import', () => {
+  const cell = 'data:image/png;base64,AAAA';
+  const grid = { style: 'cat', cell, color: '#ff0000', coloring: 'pastel', baked: true };
+  assert.equal(payload.buildFrom({ board: { grid } }).board.grid.color, null);
+  assert.equal(payload.buildFrom({ board: { grid: { ...grid, baked: false } } }).board.grid.color, '#ff0000');
+});
+
+test('every ready wallpaper has both files and a translated name', () => {
+  const fs = require('fs');
+  const src = fs.readFileSync(path.join(EXT, 'popup.js'), 'utf8'), texts = fs.readFileSync(path.join(EXT, 'i18n-data.js'), 'utf8');
+  const list = new Function('return ' + /const READY_BGS = (\[[\s\S]*?\n\]);/.exec(src)[1])();
+  assert.ok(list.length >= 1);
+  for (const [id, name] of list) {
+    for (const f of [id, id + '-s']) assert.ok(fs.existsSync(path.join(EXT, 'presets/bg', f + '.webp')), f);
+    assert.ok(texts.includes(`["${name}",`), name);
+  }
 });

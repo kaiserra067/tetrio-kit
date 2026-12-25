@@ -24,6 +24,10 @@
   const num = (v, min, max, def) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : def);
   const id = (v) => (typeof v === 'string' && ID.test(v) ? v : null);
 
+  // The file of a moving wallpaper. Backups don't contain it: if it isn't on this computer, its still picture is shown.
+  const film = (v) => (isObj(v) && /^video-[\w-]{1,58}$/.test(v.id) && /^(video\/(mp4|webm)|image\/gif)$/.test(v.type)
+    ? { video: { id: String(v.id), type: String(v.type), name: str(v.name), size: num(v.size, 0, 1e9, 0) } } : null);
+
   // { type, hd, uhd } or null
   const sheet = (s) => {
     if (!isObj(s) || (s.type !== 'tetrio' && s.type !== 'connected')) return null;
@@ -59,12 +63,18 @@
     }),
     bg: (v) => (isObj(v) && isImg(v.url) ? {
       url: v.url, name: str(v.name), width: num(v.width, 0, 1e5, 0), height: num(v.height, 0, 1e5, 0),
-      libId: id(v.libId), enabled: v.enabled !== false, savedAt: num(v.savedAt, 0, 1e15, 0)
+      libId: id(v.libId), enabled: v.enabled !== false, savedAt: num(v.savedAt, 0, 1e15, 0), ...film(v.video)
     } : undefined),
     myBgs: (v) => list(v, (b) => (isImg(b.url) && id(b.id) ? {
       id: b.id, name: str(b.name) || 'Background', url: b.url, thumb: isImg(b.thumb) ? b.thumb : null,
-      width: num(b.width, 0, 1e5, 0), height: num(b.height, 0, 1e5, 0), savedAt: num(b.savedAt, 0, 1e15, 0)
+      width: num(b.width, 0, 1e5, 0), height: num(b.height, 0, 1e5, 0), savedAt: num(b.savedAt, 0, 1e15, 0), ...film(b.video)
     } : null)),
+    live: (v) => (isObj(v) ? {
+      on: !!v.on, id: /^[a-z-]{1,40}$/.test(v.id) ? String(v.id) : 'akis', react: v.react !== false, reactIn: v.reactIn !== false, reactOut: v.reactOut !== false,
+      reactClear: v.reactClear !== false, reactDanger: v.reactDanger !== false, reactDrop: v.reactDrop === true,
+      strength: num(v.strength, 0, 1, 0.7), bright: num(v.bright, 0.2, 1, 0.8),
+      quality: ['low', 'normal', 'high'].includes(v.quality) ? v.quality : 'normal', color: HEX.test(v.color) ? v.color : null
+    } : undefined),
     garbage: (v) => {
       if (!isObj(v) || !id(v.preset)) return undefined;
       const c = isObj(v.custom) && isImg(v.custom.tile)
@@ -84,7 +94,9 @@
         grid: {
           style: g.style === 'custom' && !isImg(g.custom) ? 'default' : id(g.style) || 'default', color: HEX.test(g.color) ? g.color : null,
           cell: isImg(g.cell) ? g.cell : null, cell2: isImg(g.cell2) ? g.cell2 : null,
-          custom: isImg(g.custom) ? g.custom : null, customSheet: !!g.customSheet
+          custom: isImg(g.custom) ? g.custom : null, customSheet: !!g.customSheet,
+          size: num(g.size, 0.5, 1.5, 1), every: g.every === 'other' ? 'other' : 'all', lines: !!g.lines, tilt: !!g.tilt,
+          coloring: g.coloring === 'two' || g.coloring === 'pastel' ? g.coloring : 'one', color2: HEX.test(g.color2) ? g.color2 : '#ff9dc0', baked: !!g.baked
         },
         stack: {
           enabled: !!s.enabled, color: HEX.test(s.color) ? s.color : '#000000', edge: s.edge !== false,

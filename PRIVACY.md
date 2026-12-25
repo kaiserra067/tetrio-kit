@@ -4,8 +4,8 @@ RA Kit for TETR.IO does not collect, send or sell any data.
 
 - **Where your settings live:** in your browser's extension storage (`chrome.storage.local`) or, in
   TETR.IO Desktop, in `%APPDATA%\tetrio-desktop\tetrio-skin\settings.json`. They never leave your computer.
-- **Images, sounds and music you upload** are stored in the same place (on desktop, music is in the `music` folder
-  next to `settings.json`) and are only used in the game on your screen. Music is not included in backups.
+- **Images, videos, sounds and music you upload** are stored in the same place (on desktop, music and videos are in the `music` folder
+  next to `settings.json`) and are only used in the game on your screen. Music and videos are not included in backups.
 - **No analytics, no tracking, no servers of ours.** The add-on only runs on `tetr.io` and only makes two
   requests itself, both for the game's own sound file on `tetr.io`: when the game loads that file, the add-on reads its
   first few KB too (the list of sound names, normally from your browser's cache), and listening to a game sound on the

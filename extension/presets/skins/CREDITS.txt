@@ -94,4 +94,154 @@ soft-fold.png
   License: CC0 1.0 — https://creativecommons.org/publicdomain/zero/1.0/
   Changes: blue (J), purple (T) and gray tiles were made by recoloring.
 
+googly-eyes.png
+  Source : "Googly Eyes" — GameArtForge
+  URL    : https://opengameart.org/content/blocks-set-01
+  License: CC BY 3.0 — https://creativecommons.org/licenses/by/3.0/
+  Changes: the red glossy blocks (with a face and plain) were recolored for each piece, turned gray for hold and garbage, and scaled down.
+
+letter-tiles.png
+  Source : "Letter Tiles" — Kenney
+  URL    : https://opengameart.org/content/letter-tiles
+  License: CC0 — https://creativecommons.org/publicdomain/zero/1.0/
+  Changes: the wooden tiles were dyed for each piece, each with its own letter; the empty tile is hold and garbage; scaled down.
+
+dice.png
+  Source : "Dice" — JamesWhite
+  URL    : https://opengameart.org/content/dice-4
+  License: CC0 — https://creativecommons.org/publicdomain/zero/1.0/
+  Changes: the white dice faces were colored for each piece and the dots turned white; scaled down.
+
+rune-stone.png
+  Source : "Rune Stone" — ztn
+  URL    : https://opengameart.org/content/collection-of-rune-stones-seamless-tiles
+  License: CC0 — https://creativecommons.org/publicdomain/zero/1.0/
+  Changes: eight of the brown stones were recolored, one rune for each piece, gray for hold and garbage; scaled up.
+
+pebble-signs.png
+  Source : "Pebble Signs" — Buch
+  URL    : https://opengameart.org/content/match-3
+  License: CC0 — https://creativecommons.org/publicdomain/zero/1.0/
+  Changes: the gray stones were recolored for each piece and scaled up 3x.
+
+hazard-plate.png
+  Source : "Hazard Plate" — qubodup
+  URL    : https://opengameart.org/content/space-blocks
+  License: CC0 — https://creativecommons.org/publicdomain/zero/1.0/
+  Changes: taken from the preview picture; the wide striped block was made square, its yellow stripes recolored for each piece; the light plate is hold.
+
+candy-swirl.png
+  Source : "Candy Swirl" — pzUH
+  URL    : https://opengameart.org/content/candy-button-pack
+  License: CC0 — https://creativecommons.org/publicdomain/zero/1.0/
+  Changes: the gray blank button was recolored for each piece and scaled down.
+
+cut-gem.png
+  Source : "Cut Gem" — Sylly
+  URL    : https://opengameart.org/content/gem-match-3-set
+  License: CC0 — https://creativecommons.org/publicdomain/zero/1.0/
+  Changes: the red square gem was recolored for each piece. The license file in the download names Andrew Tidey.
+
+painted-crate.png
+  Source : "Painted Crate" — Cpt_Flash
+  URL    : https://opengameart.org/content/2d-wooden-box
+  License: CC0 — https://creativecommons.org/publicdomain/zero/1.0/
+  Changes: the wooden crate was painted for each piece and scaled down.
+
+truffle-box.png
+  Source : "Truffle Box" — Darkvinter
+  URL    : https://opengameart.org/content/neapolitan-dessert-game-kit-ui
+  License: CC BY 4.0 — https://creativecommons.org/licenses/by/4.0/
+  Changes: the three truffles were recolored for each piece, with light toppings; scaled down.
+
+temple-carving.png
+  Source : "Temple Carving" — etqws3
+  URL    : https://opengameart.org/content/square-block-textures
+  License: CC0 — https://creativecommons.org/publicdomain/zero/1.0/
+  Changes: the ring tile was recolored for each piece, the worn tile is garbage; scaled up 6x.
+
+folk-tile.png
+  Source : "Folk Tile" — second
+  URL    : https://opengameart.org/content/leaning-into-the-grid-16x16-tiles
+  License: CC0 — https://creativecommons.org/publicdomain/zero/1.0/
+  Changes: the 32x32 flower tile was recolored for each piece and scaled up 3x.
+
+kaomoji.png
+  Source : "Kaomoji" — Epic Runes
+  URL    : https://opengameart.org/content/match-tiles-emoji-asset-public-domain
+  License: CC0 — https://creativecommons.org/publicdomain/zero/1.0/
+  Changes: the white cards were colored for each piece and the faces turned white; scaled down.
+
+candy-cane.png
+  Source : "Candy 001" — ambientCG
+  URL    : https://ambientcg.com/view?id=Candy001
+  License: CC0 — https://creativecommons.org/publicdomain/zero/1.0/
+  Changes: the red stripes were recolored for each piece; rounded shape, rim and shine added
+
+ice-block.png
+  Source : "Ice 002" — ambientCG
+  URL    : https://ambientcg.com/view?id=Ice002
+  License: CC0 — https://creativecommons.org/publicdomain/zero/1.0/
+  Changes: the ice was recolored for each piece; frosted rim and shine added
+
+ornament.png
+  Source : "Christmas Tree Ornament 022" — ambientCG
+  URL    : https://ambientcg.com/view?id=ChristmasTreeOrnament022
+  License: CC0 — https://creativecommons.org/publicdomain/zero/1.0/
+  Changes: one snowflake of the relief was cut out and set on a colored block with a rim and shine
+
+agate.png
+  Source : "Onyx 006" — ambientCG
+  URL    : https://ambientcg.com/view?id=Onyx006
+  License: CC0 — https://creativecommons.org/publicdomain/zero/1.0/
+  Changes: the bands were recolored for each piece and set in a frame as a polished stone
+
+terrazzo.png
+  Source : "Terrazzo 018" — ambientCG
+  URL    : https://ambientcg.com/view?id=Terrazzo018
+  License: CC0 — https://creativecommons.org/publicdomain/zero/1.0/
+  Changes: the white base was painted in the color of each piece, the chips made light and dark; rim added
+
+old-paint.png
+  Source : "Metal 064" — ambientCG
+  URL    : https://ambientcg.com/view?id=Metal064
+  License: CC0 — https://creativecommons.org/publicdomain/zero/1.0/
+  Changes: the metal map was used as bare spots in a layer of paint in the color of each piece; rim added
+
+dark-marble.png
+  Source : "Marble 016" — ambientCG
+  URL    : https://ambientcg.com/view?id=Marble016
+  License: CC0 — https://creativecommons.org/publicdomain/zero/1.0/
+  Changes: the veins were painted in the color of each piece; colored frame added
+
+tufted-leather.png
+  Source : "Leather 037" — ambientCG
+  URL    : https://ambientcg.com/view?id=Leather037
+  License: CC0 — https://creativecommons.org/publicdomain/zero/1.0/
+  Changes: the grain was used on a drawn cushion with seams and a button, colored for each piece
+
+tread-plate.png
+  Source : "Metal Plate" — Rob Tuytel (Poly Haven)
+  URL    : https://polyhaven.com/a/metal_plate
+  License: CC0 — https://creativecommons.org/publicdomain/zero/1.0/
+  Changes: the raised pattern was lit again and painted for each piece; frame and rivets added
+
+picnic.png
+  Source : "Gingham Check" — colormass, Rico Cilliers (Poly Haven)
+  URL    : https://polyhaven.com/a/gingham_check
+  License: CC0 — https://creativecommons.org/publicdomain/zero/1.0/
+  Changes: the green checks were recolored for each piece; stitching and soft edges added
+
+denim-patch.png
+  Source : "Denim Fabric 03" — colormass, Rico Cilliers (Poly Haven)
+  URL    : https://polyhaven.com/a/denim_fabric_03
+  License: CC0 — https://creativecommons.org/publicdomain/zero/1.0/
+  Changes: the cloth was dyed for each piece; seams and a rivet added
+
+waffle-knit.png
+  Source : "Waffle Pique Cotton" — colormass, Rico Cilliers (Poly Haven)
+  URL    : https://polyhaven.com/a/waffle_pique_cotton
+  License: CC0 — https://creativecommons.org/publicdomain/zero/1.0/
+  Changes: the weave was recolored for each piece; rounded, soft edges added
+
 "Tetris" is a trademark; these skins have no official connection to Tetris or TETR.IO.

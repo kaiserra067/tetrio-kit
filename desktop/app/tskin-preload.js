@@ -36,7 +36,7 @@
       try {
         if (!box) {
           box = {};
-          new Function('globalThis', 'chrome', boot.gameLang + '\n//# sourceURL=tetrio-skin/gamelang.js')(box, undefined);
+          new Function('globalThis', 'chrome', (boot.gameLang || ipcRenderer.sendSync('tskin:gamelang')) + '\n//# sourceURL=tetrio-skin/gamelang.js')(box, undefined);
           boot.gameLang = null;
         }
         box.TSkinGameLang.set(v);
@@ -57,6 +57,12 @@
     const reply = (bytes) => document.dispatchEvent(new CustomEvent('tskin:music-data', { detail: { req: q.req, bytes: bytes || null } }));
     ipcRenderer.invoke('tskin:music-read', q.id).then(reply, () => reply(null));
   });
+
+  // The animated background (livebg.js and the chosen scene): inject.js takes its global over and removes it from the page
+  if (boot.live) {
+    try { (0, eval)(boot.live + '\n//# sourceURL=tetrio-skin/livebg.js'); } catch (e) { log('livebg.js failed: ' + e.message); }
+    boot.live = null;
+  }
 
   try {
     (0, eval)(boot.inject + '\n//# sourceURL=tetrio-skin/inject.js'); // run in the page's global scope

@@ -15,12 +15,13 @@ Kullanım
   Mono'nun rengini altındaki renk düğmelerinden ya da "Özel" ile seçebilirsin.
   Hepsi aynı belirgin, çapraz taramalı ghost'u kullanır. Ghost'un rengini "Ghost rengi" satırından
   seçebilirsin (ör. beyaz zeminde siyah ghost).
-  Bunların yanında eklentinin kendi çizdiği 10 skin daha var: "Cam" (parlak, cam gibi), "Neon" (koyu blok,
+  Bunların yanında eklentinin kendi çizdiği 20 skin daha var: "Cam" (parlak, cam gibi), "Neon" (koyu blok,
   parlayan renkli kenar), "Piksel" (8-bit, retro), "Şeker" (yuvarlak köşeli, jöle gibi), "Metal" (fırçalanmış
   metal), "Pastel" (yumuşak tonlar), "Arcade Parlak" (eğimli kenar, güçlü parlaklık), "16-bit" ve "Piksel Jöle"
-  (piksel çizim) ve "Renk körü dostu".
+  (piksel çizim) "Renk körü dostu", ayrıca lav, vitray,
+  ahşap, origami, devre kartı, galaksi, nakış, kağıt fener, holografik ve mürekkep fırçası.
   Hazır skin'lerin blokları eklentinin içinde çiziliyor; ortak ghost presets\ klasöründe.
-- Topluluk skin'leri (v1.7.0): Skin sekmesi > "Topluluk skin'leri" altında 19 skin daha var: "Kabartma",
+- Topluluk skin'leri (v1.7.0): Skin sekmesi > "Topluluk skin'leri" altında 44 skin daha var, örneğin "Kabartma",
   "Parlak Kare", "Çıkartma", "Sevimli" (gülen yüzlü bloklar), "Sulu Boya", "Mermer", "Taş Duvar",
   "Retro Konsol", "Çatlak", "Klasik Parlak", "Semboller", "Piksel Arcade", "Piksel Yakut", "Piksel Plaka",
   "Arcade Mücevher", "Bulmaca Paneli", "Kristal", "Parlak Düğme" ve "Yumuşak Katlama". İnternette açık lisansla
@@ -41,12 +42,14 @@ Kullanım
     kırmızıya) ya da kendi alt ve üst rengini seç; "Ters çevir" baş aşağı eder. Kaydırıcı, üst renge kaçıncı satırda
     ulaşılacağını ayarlar. Doku yine yukarıda seçtiğin bloktan gelir. Bağlantılı skin'lerde de çalışır.
   Sağ üstteki anahtarla aç/kapat. Bağlantılı (connected) skin'lerde çöp blokları değişmez.
-- Ghost tipi ("Ghost rengi"nin altındaki 3 düğme; her skin'de çalışır, skin seçili olmasa da):
+- Ghost tipi ("Ghost rengi"nin altındaki düğmeler; her skin'de çalışır, skin seçili olmasa da):
   * Bizim ghost (renksiz): çerçeveli, taramalı beyaz ghost.
   * Bizim ghost (taşın renginde): aynı ghost, düşen taşın renginde, saydam. Sade Pro / Düz Renk /
     Mono ya da kendi skin'inle kullanırsan renkler o skin'in renkleridir.
   * Skin'in taşı: ghost, kullandığın skin'in taşının kendisi olur; saydam ve taşın renginde
     (mavi taşın ghost'u yarı saydam mavi). Skin seçili değilse TETR.IO'nun kendi taşı kullanılır.
+  * Çerçeve: yalnızca dış çizgi, taşın renginde.
+  * Skin'in çerçevesi: kullandığın skin'in kenarından otomatik çıkarılan çerçeve.
   Renkli olanlar TETR.IO'nun SHADOW VISIBILITY ayarını değil, altlarındaki kaydırıcıda seçtiğin
   görünürlüğü kullanır (varsayılan %50; o ayar %100'deyse
   renkli ghost devreye girmez). Bu seçenekler oyunun "COLORED SHADOW PIECE" ayarını sadece eklenti
@@ -59,6 +62,14 @@ Kullanım
 - Kendi ghost'un: tek başına yüklenen ghost dosyası "Ghost'ların"a eklenir ve her skin'le çalışır. Seçtiğin ghost
   skin değiştirince de kalır; ghost rengi ya da türü seçince bırakılır. Kendi ghost'uyla kaydedilmiş skin onu kullanır.
   Kare bir skin dosyası önizlemede yanlış görünüyorsa altındaki "Tür"ü değiştir (basit ya da bağlı).
+- Canlı arka planlar (Skin sekmesi, varsayılan kapalı): oyunun arka planları yerine 43 hareketli sahne. Kendi tahtana tepki verirler:
+  yediğin hasar, gönderdiğin saldırı, satır silme, kombo, all clear, yüksek yığın ve istersen bıraktığın her taş. Her
+  tepki ayrı ayrı kapatılabilir; güç, parlaklık, vurgu rengi ve kalite ayarlanabilir. "Senin resmin" sahneleri "Arka plan"
+  kartındaki resmi ya da videoyu kullanır. Önizlemenin altındaki düğmelerle tepkileri deneyebilirsin.
+- Hareketli duvar kağıdı: "Arka plan" kartı > "+ Hareketli duvar kağıdı yükle". MP4, WebM ya da GIF, en fazla 60 MB, hep
+  sessiz. "Canlı arka planlar"ı açar. Video oynatılamazsa ilk karesi gösterilir. Oyun yavaşlarsa daha küçük bir
+  video kullan ya da kaliteyi "Düşük" yap.
+- Hazır duvar kağıtları: "Arka plan" kartı > "Hazır duvar kağıtları" altında 10 resim var.
 - Arka plan: "Arka plan" kartında "Arka plan resmi seç" > bilgisayarından bir resim seç.
   Oyunun kendi arka planlarının (Quick Play katları dahil) yerine bu resim gösterilir.
   Yüklediğin her resim kartın altındaki listede kalır; tıklayınca seçilir, × ile (iki tık) silinir.
@@ -76,6 +87,8 @@ Kullanım
     "Şablonu indir" ile 512x512 şablonu al (TETR.IO'nun queue.png düzeni), üstüne çiz ve yükle. Tasarım kış etkinliğinin
     görünüşünün de yerine geçer, taşların üstündeki kar dahil. Quick Play'de yalnızca çerçeve ve arka plan rengi değişir.
   * Grid stilleri: Çizgiler, Noktalar, Artılar, Kutular, Dama, Sütunlar, Karbon, Elmaslar, Perçinler ya da kendi resmin.
+  * Tatlı desenler: kalp, pati, kedi, tavşan, çilek, dondurma gibi 30 desen daha. Altlarında: boyut, her karede ya da bir
+    karede bir, hafif eğme, karelerin çevresinde ince çizgi, tek renk, iki renk ya da pastel karışım.
   * Renkleri ters çevir: tahtanın zemini beyaz, grid çizgileri siyah olur; saydamlıklar aynı kalır.
     Oyunun yazıları (geri sayım, GO!, QUAD, COMBO…) beyazda okunsun diye siyah kenarla çizilir.
   * Zemin rengi: tahtanın zeminini tek renge boyar. Renk düğmeleri kullandığın skin'in renkleridir

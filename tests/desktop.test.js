@@ -27,12 +27,22 @@ cp.spawn = (file) => { started.push(file); const p = new EventEmitter(); p.stdin
 require(main);
 const w = Object.assign(new EventEmitter(), { isDestroyed: () => false, isFullScreen: () => true, getNativeWindowHandle: () => Buffer.alloc(8), webContents: new EventEmitter() });
 app.emit('browser-window-created', {}, w);
-ipcMain.emit('tskin:boot', {}); // the game page asks for its settings
+const page = {};
+if (process.env.NO_LIVEBG) { // an old or half-copied install
+  const fs = require('fs'), rf = fs.readFileSync;
+  fs.readFileSync = (f, ...a) => { if (String(f).endsWith('livebg.js')) throw new Error('ENOENT'); return rf(f, ...a); };
+}
+ipcMain.emit('tskin:boot', page); // the game page asks for its settings
+const b = page.returnValue || {};
 w.emit('focus');
-process.stdout.write(JSON.stringify({ cursorFix: app.commandLine.list.includes('disable-direct-composition'), altTabFix: started.includes('powershell.exe') }));
+const words = {};
+ipcMain.emit('tskin:gamelang', words); // the translation was turned on while the game runs
+process.stdout.write(JSON.stringify({ cursorFix: app.commandLine.list.includes('disable-direct-composition'), altTabFix: started.includes('powershell.exe'),
+  inject: (b.inject || '').length, live: b.live === undefined ? null : b.live.length, scenes: (b.live || '').split('\\n').filter((l) => l.replace(';', '').startsWith('TSkinLive.add(')).length, gameLang: (b.gameLang || '').length, words: words.returnValue, sig: b.sig,
+  payload: b.payload || null }));
 process.exit(0);
 `;
-const start = (settings, others = {}) => {
+const start = (settings, others = {}, env = {}) => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rakit-'));
   try {
     if (settings != null) {
@@ -40,7 +50,7 @@ const start = (settings, others = {}) => {
       fs.writeFileSync(path.join(home, 'tetrio-skin', 'settings.json'), settings);
     }
     for (const [f, v] of Object.entries(others)) fs.writeFileSync(path.join(home, f), JSON.stringify(v));
-    const r = spawnSync(process.execPath, ['-e', RUN, MAIN, home], { encoding: 'utf8' });
+    const r = spawnSync(process.execPath, ['-e', RUN, MAIN, home], { encoding: 'utf8', env: { ...process.env, ...env } });
     assert.equal(r.status, 0, r.stderr);
     return { ...JSON.parse(r.stdout), files: fs.existsSync(path.join(home, 'tetrio-skin')) ? fs.readdirSync(path.join(home, 'tetrio-skin')) : [] };
   } finally {
@@ -80,4 +90,70 @@ test('cursor fix: only for people who play in fullscreen, or switched it on by h
   assert.equal(run({ cursorFix: true }, 0, { 'window-fullscreen': true }), true);
   assert.equal(run({ cursorFix: true, cursorFixAlways: true }, 0), true);
   assert.equal(run({ cursorFix: false }, Date.now(), { 'window-fullscreen': true }), false);
+});
+
+test('live background: its code is only sent when it is on, and a missing file does not stop the add-on', () => {
+  const on = file({ lang: 'tr', live: { on: true, id: 'uzay' } });
+  const a = start(on), b = start(file({ lang: 'tr', live: { on: false, id: 'uzay' } })), c = start(on, {}, { NO_LIVEBG: '1' });
+  assert.ok(a.live > 1000 && a.inject > 1000);
+  assert.equal(JSON.parse(a.payload).live.id, 'uzay');
+  assert.equal(a.scenes, 1); // only the chosen one
+  assert.equal(b.live, 0);
+  assert.equal(JSON.parse(b.payload).live, null);
+  assert.equal(c.live, 0);
+  assert.ok(c.inject > 1000 && c.payload);
+  assert.equal(JSON.parse(c.payload).live, null);
+  assert.equal(c.sig, a.sig); // the panel must not ask for a reload again and again
+  const PNG = 'data:image/png;base64,iVBORw0KGgo=';
+  for (const id of ['no-such-scene', 'resim-no-such-scene', '../inject']) {
+    const d = start(file({ lang: 'tr', live: { on: true, id }, bg: { url: PNG } }));
+    if (id[0] === '.') { assert.equal(JSON.parse(d.payload).live.id, 'akis'); continue; }
+    assert.equal(d.live, 0);
+    assert.equal(JSON.parse(d.payload).live, null);
+    assert.equal(JSON.parse(d.payload).bg.url, PNG);
+  }
+});
+
+test('the word lists of the game language are only sent when it is on', () => {
+  const off = start(file({ lang: 'tr', gameTr: { on: false, lang: 'tr' } }));
+  assert.equal(off.gameLang, 0);
+  new Function('globalThis', 'chrome', off.words); // compiles, as in tskin-preload.js
+  assert.ok(off.words.length > 100000 && off.words.includes('TSkinGameLang'));
+  assert.ok(start(file({ lang: 'tr', gameTr: { on: true, lang: 'tr' } })).gameLang > 100000);
+});
+
+test('page preload: livebg.js runs before inject.js, a damaged one does not stop the add-on', () => {
+  const vm = require('vm');
+  const code = fs.readFileSync(path.join(MAIN, '..', 'tskin-preload.js'), 'utf8');
+  for (const [live, seen] of [['globalThis.TSkinLive = 7;', 7], ['globalThis.TSkinLive = {', undefined], ['', undefined]]) {
+    const logs = [];
+    const boot = { inject: 'globalThis.seen = globalThis.TSkinLive; globalThis.ran = true;', live, payload: '{}', gameLang: '', gameTr: null, version: '0' };
+    const box = {
+      location: { hostname: 'tetr.io' }, document: { documentElement: {}, addEventListener() {} }, localStorage: { getItem: () => '9' },
+      require: () => ({ ipcRenderer: { send: (_c, m) => logs.push(m), sendSync: () => boot, on() {}, invoke: async () => null } })
+    };
+    vm.runInNewContext(code, box);
+    assert.equal(box.ran, true);
+    assert.equal(box.seen, seen);
+    assert.equal(logs.some((m) => m.startsWith('livebg.js failed')), live.endsWith('{'));
+    assert.equal(boot.live || null, null); // not kept in memory
+  }
+});
+
+test('page preload: the game language turned on later asks for its word lists', () => {
+  const vm = require('vm');
+  const code = fs.readFileSync(path.join(MAIN, '..', 'tskin-preload.js'), 'utf8');
+  const asked = [], on = {};
+  const answers = { 'tskin:boot': { inject: '1', live: '', payload: '{}', gameLang: '', gameTr: null, version: '0' },
+    'tskin:gamelang': 'globalThis.TSkinGameLang = { set: (v) => v.seen.push(v.lang) };' };
+  vm.runInNewContext(code, {
+    location: { hostname: 'tetr.io' }, document: { documentElement: {}, addEventListener() {} }, localStorage: { getItem: () => '9' },
+    require: () => ({ ipcRenderer: { send() {}, sendSync: (c) => { asked.push(c); return answers[c]; }, on: (c, f) => { on[c] = f; }, invoke: async () => null } })
+  });
+  assert.deepEqual(asked, ['tskin:boot']);
+  const seen = [];
+  on['tskin:gametr'](null, { on: true, lang: 'tr', seen });
+  on['tskin:gametr'](null, { on: true, lang: 'de', seen });
+  assert.deepEqual(asked, ['tskin:boot', 'tskin:gamelang']); // once
+  assert.deepEqual(seen, ['tr', 'de']);
 });

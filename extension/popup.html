@@ -93,7 +93,7 @@
   section[data-tab] { display: none; }
   section[data-tab].on { display: block; }
   .group {
-    margin-top: 10px; padding: 13px 14px 14px; background: var(--surface);
+    margin-top: 10px; padding: 13px 14px 14px; background: var(--surface); scroll-margin-top: 170px; /* below the sticky top */
     border: 1px solid var(--line-soft); border-radius: var(--radius-l);
   }
   .group > h2, .row > h2 { margin: 0 0 4px; font: 600 15px/1.2 var(--display); letter-spacing: .2px; }
@@ -175,6 +175,7 @@
     display: block; width: 100%; aspect-ratio: 5 / 2; margin-bottom: 5px; border-radius: 5px;
     background: #0d1017 no-repeat 0 0; background-size: calc(100% * 512 / 480) auto;
   }
+  .thumb.small { background-size: 100% 100%; } /* just the blocks, not the whole sheet */
   .thumb.def {
     display: flex; align-items: center; justify-content: center; color: var(--muted);
     font: 600 13px/1 var(--display); letter-spacing: 2px; border: 1px dashed var(--line);
@@ -266,6 +267,43 @@
   /* The selected background is marked in the list; the large preview only shows if it isn't in the list */
   #bgPreview.inLib .bgThumb { display: none; }
 
+  /* Live backgrounds */
+  .liveCards { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 8px; }
+  button.liveCard {
+    display: block; width: 100%; min-width: 0; padding: 4px 4px 6px; cursor: pointer; color: var(--muted); background: var(--tile);
+    border: 1px solid var(--line); border-radius: var(--radius-m); font: 12px/1.3 var(--body); text-align: center;
+  }
+  button.liveCard[hidden] { display: none; }
+  .liveTile {
+    position: relative; display: block; aspect-ratio: 16 / 9; margin-bottom: 5px; border-radius: 5px; overflow: hidden;
+    background: linear-gradient(160deg, #05070c 35%, color-mix(in srgb, var(--c) 55%, #05070c));
+  }
+  .liveTile img, .liveTile canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+  .liveTile img[hidden] { display: none; }
+  .liveTile canvas { opacity: 0; transition: opacity .2s; }
+  .liveTile canvas.on { opacity: 1; }
+  button.liveCard b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  button.liveCard:hover { border-color: #3d4562; color: var(--text); }
+  button.liveCard.active { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); color: var(--text); }
+  .livePreview { display: block; width: 100%; aspect-ratio: 16 / 9; margin-top: 10px; border-radius: var(--radius-m); background: #05070c; }
+  .liveMoreRow, .moreBtn { margin-top: 8px; }
+  .liveDesc { margin-top: 8px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin-top: 8px; }
+  .chips[hidden] { display: none; }
+  .chips > span { color: var(--muted); font-size: 12px; margin-right: 2px; }
+  button.chip {
+    padding: 3px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--tile); color: var(--muted);
+    font-size: 12px; line-height: 1.4; cursor: pointer;
+  }
+  button.chip:hover { border-color: #3d4562; color: var(--text); }
+  button.chip:active { background: var(--raised); }
+  button.chip.active { border-color: var(--accent); color: var(--text); box-shadow: inset 0 0 0 1px var(--accent); }
+  .liveReact { margin-top: 12px; }
+  .liveSwitches { padding-left: 14px; margin-left: 6px; border-left: 2px solid var(--line-soft); }
+  #livePick { margin-top: 6px; }
+  /* A folded grid: only the first cards and the selected one (popup.js foldGrid) */
+  .presets:not(.open) > button.preset.past:not(.active) { display: none; }
+
   /* Saved skins and backgrounds (library) */
   .lib { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
   .lib.bgs { grid-template-columns: 1fr 1fr 1fr; }
@@ -299,6 +337,7 @@
     body.wide .presets { grid-template-columns: repeat(4, 1fr); }
     body.wide .lib { grid-template-columns: repeat(3, 1fr); }
     body.wide .lib.bgs { grid-template-columns: repeat(4, 1fr); }
+    body.wide .liveCards { grid-template-columns: repeat(5, 1fr); }
   }
   .kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; font-size: 12px; margin: 6px 0 10px; }
   .kv dt { color: var(--muted); }
@@ -579,6 +618,7 @@
     <details class="more">
       <summary>Details</summary>
       <p><b>Our ghost</b>: an outlined, hatched ghost; colorless or in the falling piece's color. <b>The skin's piece</b>: the ghost is your skin's own piece, see-through and in the piece's color (a blue piece gets a see-through blue ghost).</p>
+      <p><b>Frame</b>: only a thin outline in the piece's color. <b>The skin's frame</b>: the border of your skin's own piece, cut out by itself while the game loads; a skin without a border, and a connected skin, gets the plain frame.</p>
       <p>Colored ones use the opacity you pick here, not TETR.IO's SHADOW VISIBILITY setting. On a white background (Board → Invert colors) a black ghost is easier to see.</p>
     </details>
   </div>
@@ -626,6 +666,77 @@
     </details>
   </div>
 
+  <div class="group" id="liveGroup">
+    <div class="row">
+      <h2 style="margin: 0;">Live backgrounds</h2>
+      <span class="spacer"></span>
+      <label class="switch" title="Turn the live background on/off"><input type="checkbox" id="liveOn" aria-label="Live background on"></label>
+    </div>
+    <p class="lead" style="margin-top: 4px;">Moving backgrounds that react to the damage you send and receive. While on, they replace the background picture below.</p>
+    <div class="notice" id="liveNote" hidden>Live backgrounds need WebGL, which isn't available here.</div>
+    <div class="chips" id="liveFilter"><!-- groups, from live.js --></div>
+    <div class="liveCards" id="liveCards"><!-- cards are created in live.js --></div>
+    <div class="row liveMoreRow">
+      <button type="button" class="btn quiet" id="liveMore" hidden></button>
+      <button type="button" class="btn quiet" id="liveRandom" title="Picks one of the scenes above at random">Surprise me</button>
+    </div>
+    <div id="liveSettings" hidden>
+      <canvas id="livePreview" class="livePreview" width="640" height="360"></canvas>
+      <div class="hint liveDesc" id="liveDesc"></div>
+      <div class="notice" id="liveMissing" hidden>This scene's file is missing. Pick another one.</div>
+      <div class="notice" id="livePicNote" hidden>This scene needs a picture of yours. Until you pick one, the live background stays off in the game.
+        <button type="button" class="btn quiet" id="livePick">Pick a picture</button></div>
+      <div class="chips liveTry">
+        <span>Try it:</span>
+        <button type="button" class="chip" id="liveTryIn">Damage received</button>
+        <button type="button" class="chip" id="liveTryOut">Attack sent</button>
+        <button type="button" class="chip" id="liveTryCombo">Combo</button>
+        <button type="button" class="chip" id="liveTryLine">Line clear</button>
+        <button type="button" class="chip" id="liveTryAll">All clear</button>
+        <button type="button" class="chip" id="liveTryDanger">High stack</button>
+        <button type="button" class="chip" id="liveTryDrop">Piece dropped</button>
+      </div>
+      <label class="switch liveReact"><input type="checkbox" id="liveReact"> React to the match</label>
+      <div class="liveSwitches">
+        <label class="switch"><input type="checkbox" id="liveIn"> When damage lands on you</label>
+        <label class="switch"><input type="checkbox" id="liveOut"> When you send an attack</label>
+        <label class="switch"><input type="checkbox" id="liveClear"> Lines, combos and all clears</label>
+        <label class="switch"><input type="checkbox" id="liveDanger"> Danger: when your stack is high</label>
+        <label class="switch"><input type="checkbox" id="liveDrop"> Every piece you drop</label>
+      </div>
+      <div class="field">
+        <label for="liveStrength">Strength of the reactions</label>
+        <div class="sliderRow">
+          <input type="range" id="liveStrength" min="10" max="100" step="5" value="70">
+          <output id="liveStrengthOut">70%</output>
+        </div>
+      </div>
+      <div class="field">
+        <label for="liveBright">Brightness</label>
+        <div class="sliderRow">
+          <input type="range" id="liveBright" min="20" max="100" step="5" value="80">
+          <output id="liveBrightOut">80%</output>
+        </div>
+      </div>
+      <div class="colorRow">
+        <span>Accent color</span>
+        <button type="button" class="swatch none" id="liveColorOff" title="The scene's own color"></button>
+        <label class="customColor" title="Pick your own color">
+          <input type="color" id="liveColor" value="#ff5a36"> Custom
+        </label>
+      </div>
+      <div class="field">
+        <label for="liveQuality">Quality</label>
+        <select id="liveQuality">
+          <option value="low">Low (weak graphics card)</option>
+          <option value="normal">Normal</option>
+          <option value="high">High</option>
+        </select>
+      </div>
+      <div class="hint">Only your own board counts; what happens on other boards doesn't move it. The background is drawn at most 60 times a second (30 on Low), whatever your game runs at.</div>
+    </div>
+  </div>
+
   <div class="group">
     <div class="row">
       <h2 style="margin: 0;">Background</h2>
@@ -634,10 +745,19 @@
     </div>
     <p class="lead" style="margin-top: 4px;">Replaces all of the game's backgrounds (including Quick Play floors). Your uploads stay here.</p>
     <div class="lib bgs" id="myBgs"></div>
+    <details class="readyBgs">
+      <summary>Ready wallpapers</summary>
+      <div class="lib bgs" id="readyBgs"><!-- from popup.js --></div>
+    </details>
     <label class="drop" id="bgDrop">
       <strong>+ Upload background image</strong>
       PNG, JPG or WebP. Click or drag and drop.
       <input type="file" id="bgFile" accept="image/*">
+    </label>
+    <label class="drop" id="bgVideoDrop">
+      <strong>+ Upload moving wallpaper</strong>
+      MP4, WebM or GIF, up to 60 MB. Its sound is never played.
+      <input type="file" id="bgVideoFile" accept="video/mp4,video/webm,image/gif,.mp4,.webm,.gif">
     </label>
     <div class="preview" id="bgPreview">
       <img id="bgImg" alt="" class="bgThumb" decoding="async">
@@ -696,6 +816,35 @@
     <div class="field">
       <label>Grid style</label>
       <div class="gstyles gridStyles" id="gridStyles"><!-- style buttons are created in board.js --></div>
+    </div>
+    <div class="field">
+      <label>Cute patterns</label>
+      <div class="gstyles gridStyles" id="gridCute"></div>
+    </div>
+    <div id="gridMore" hidden>
+      <div id="gridMotifOnly">
+        <div class="field">
+          <label for="gridSize">Pattern size</label>
+          <div class="sliderRow">
+            <input type="range" id="gridSize" min="50" max="150" step="10" value="100">
+            <output id="gridSizeOut">100%</output>
+          </div>
+        </div>
+        <div class="field">
+          <label for="gridEvery">Pattern on</label>
+          <select id="gridEvery"><option value="all">Every cell</option><option value="other">Every other cell</option></select>
+        </div>
+        <label class="switch" style="margin-top: 12px;"><input type="checkbox" id="gridTilt"> Tilt the patterns a little</label>
+      </div>
+      <label class="switch" style="margin-top: 12px;"><input type="checkbox" id="gridLines"> Thin lines around the cells</label>
+      <div class="field">
+        <label for="gridColoring">Coloring</label>
+        <select id="gridColoring"><option value="one">One color</option><option value="two">Two colors</option><option value="pastel">Pastel mix</option></select>
+      </div>
+      <div class="colorRow" id="gridColor2Row" hidden>
+        <span>Second color</span>
+        <label class="customColor"><input type="color" id="gridColor2" value="#ff9dc0"> Custom</label>
+      </div>
     </div>
     <label class="drop" id="gridDrop" style="margin-top: 8px;">
       <strong>+ Upload your own grid</strong>
@@ -1009,7 +1158,9 @@
 <script src="payload.js"></script>
 <script src="clean.js"></script>
 <script src="skinlib.js"></script>
+<script src="livebg.js"></script>
 <script src="popup.js"></script>
+<script src="live.js"></script>
 <script src="board.js"></script>
 <script src="theme.js"></script>
 <script src="sfx.js"></script>

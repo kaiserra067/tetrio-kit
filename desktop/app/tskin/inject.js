@@ -374,7 +374,301 @@
     for (const k of featuresOf(url)) stats.img[k]++;
   };
 
-  const assign = (img, url) => {
+  // ================================================================ live background
+  // The animated scenes of livebg.js (TSkinLive) as the game's background. The game gets a plain dark picture of the same size;
+  // when PIXI sends that picture to the graphics card, we draw the next frame and hand over our canvas instead. So the game's own
+  // sprites, fades and sizes stay as they are, and nothing is drawn while no background is on the screen.
+  // Hits: the game's sound class is told which sound to play for which board. We only listen to your own board's.
+  let LIVE_LIB = window.TSkinLive;
+  try { delete window.TSkinLive; } catch (_) { /* ignore */ }
+  const LIVE_IDLE = 500; // ms without an upload: no background is being drawn
+  let live = null;       // { scene, canvas, blank: data URL, items, fps, … } while a live background is on
+
+  // PIXI's object for an <img> can't be reached from the image. Right after setting its src, PIXI writes "preserveBitmap" on that
+  // object: we listen for it during this one task only. done(resource), or done(null) if the image isn't PIXI's.
+  // Changing Object.prototype makes the browser throw away what it learned about the game's code (a few ms of slower frames), and
+  // a new background can come in the middle of a match: after the first one, only PIXI's own class is listened to, for good.
+  const resWaiting = new Map();
+  let resClass = null;
+  const resTrap = {
+    configurable: true,
+    enumerable: false,
+    get() { return undefined; },
+    set(v) {
+      try {
+        Object.defineProperty(this, 'preserveBitmap', { value: v, writable: true, configurable: true, enumerable: true });
+      } catch (_) { return; }
+      const f = resWaiting.get(this.source);
+      if (!f) return;
+      resWaiting.set(this.source, null);
+      f(this);
+    }
+  };
+  const keepResClass = (res) => {
+    const p = Object.getPrototypeOf(res);
+    if (resClass || !p || p === Object.prototype || Object.prototype.hasOwnProperty.call(p, 'preserveBitmap')) return;
+    Object.defineProperty(p, 'preserveBitmap', resTrap);
+    resClass = p;
+  };
+  const watchResource = (img, done) => {
+    resWaiting.set(img, done);
+    if (resWaiting.size > 1) return;
+    const wide = !resClass;
+    if (wide) Object.defineProperty(Object.prototype, 'preserveBitmap', resTrap);
+    queueMicrotask(() => {
+      if (wide) delete Object.prototype.preserveBitmap;
+      const left = [...resWaiting.values()];
+      resWaiting.clear();
+      for (const f of left) if (f) f(null);
+    });
+  };
+
+  const markLive = (L) => {
+    for (const it of L.items) {
+      if (it.bt.destroyed) L.items.delete(it);
+      else it.bt.dirtyId++; // PIXI uploads it again the next time it draws it (update() would also recompute every sprite)
+    }
+  };
+  const liveLoop = (t) => {
+    const L = live;
+    if (!L) return;
+    L.running = false;
+    try {
+      if (performance.now() - L.used > LIVE_IDLE) { L.fresh = false; markLive(L); return; } // the next upload starts it again
+      L.running = true;
+      requestAnimationFrame(liveLoop);
+      if (document.hidden) { L.seenAt = 0; return; }
+      if (L.steps < 3) easeLive(L, t);
+      const iv = 1000 / L.fps;
+      if (t < L.next - iv * 0.25) return;
+      L.next = t - L.next > iv ? t + iv : L.next + iv; // the target moves by whole intervals, so the average stays exact
+      L.fresh = false;
+      markLive(L);
+    } catch (e) { failLive(e); }
+  };
+  // Too much for this computer? The game's frame rate goes first: the scene gets a smaller canvas (twice at most), then 30
+  // frames a second. Only downwards, so it can't swing back and forth. A stretch of 2 s is bad when many of the page's frames
+  // come late and the scene costs something worth saving, or when the scene alone needs more than half a frame; three bad ones
+  // in a row make one step. Late is measured against the best stretch so far: a frame limit or a slow screen isn't "late".
+  const easeLive = (L, t) => {
+    const d = t - L.seenAt;
+    L.seenAt = t;
+    if (d <= 0 || d > 250) { L.n = L.late = L.sum = 0; return; } // a pause, not a slow stretch
+    L.n++;
+    L.sum += d;
+    if (d > L.best * 1.6 + 2) L.late++;
+    if (L.sum < 2000) return;
+    const mean = L.sum / L.n, late = L.late / L.n, cost = L.scene.cost ? L.scene.cost() : 0;
+    L.n = L.late = L.sum = 0;
+    if (mean < L.best) L.best = mean;
+    if (L.rest > 0) { L.rest--; return; } // the game is loading, or the last step has just been made
+    L.bad = (late > 0.2 && (!cost || cost > 1.5)) || cost > 8 ? L.bad + 1 : 0;
+    if (L.bad < 3) return;
+    L.bad = 0;
+    L.rest = 2;
+    L.stats.steps = ++L.steps;
+    if (L.steps < 3) L.scale *= 0.75; else L.fps = Math.min(L.fps, 30);
+    LOG('live background made lighter, step', L.steps);
+  };
+  // False: the scene isn't built yet, the plain dark picture stays
+  const drawLive = (L) => {
+    if (!L.ready) return false;
+    const w = Math.round(L.w * L.scale / 2) * 2;
+    if (L.canvas.width !== w) { L.canvas.width = w; L.canvas.height = Math.round(L.h * L.scale / 2) * 2; }
+    L.scene.frame((performance.now() - L.t0) / 1000);
+    L.fresh = true;
+    L.stats.frames++;
+    return true;
+  };
+  // The scene is built in the background while the game loads. Asked here and not when a background is drawn, so that the
+  // rest of the work (and the slow first frame) is done as soon as possible and not in a match.
+  const warmLive = (L) => {
+    if (live !== L) return;
+    try {
+      if (L.scene.frame(0) !== false) { L.ready = true; L.stats.readyMs = Math.round(performance.now() - L.t0); markLive(L); return; }
+      const st = L.scene.state ? L.scene.state() : 'wait';
+      if (st !== 'wait' || performance.now() - L.t0 > 30000) throw new Error('the scene could not be built (' + st + ')');
+      setTimeout(warmLive, 40, L);
+    } catch (e) { failLive(e); }
+  };
+  const stopLive = () => {
+    const L = live;
+    if (!L) return null;
+    live = null;
+    if (L.canvas.removeEventListener) L.canvas.removeEventListener('webglcontextlost', L.onLost);
+    try { L.scene.destroy(); } catch (_) { /* ignore */ }
+    return L;
+  };
+  // Something went wrong while it ran: every background in use gets its still picture (yours, or the game's own)
+  const failLive = (e) => {
+    const L = stopLive();
+    if (!L) return;
+    WARN('live background stopped:', e);
+    L.stats.failed = true;
+    L.dead = true;
+    for (const it of L.items) stillLive(L, it);
+    L.items.clear();
+  };
+  const stillLive = (L, it) => {
+    loadOriginal((bg && bg.url) || it.url).then((img) => {
+      const c = document.createElement('canvas'), w = c.width = L.w, h = c.height = L.h;
+      const k = Math.max(w / img.naturalWidth, h / img.naturalHeight), iw = img.naturalWidth * k, ih = img.naturalHeight * k;
+      c.getContext('2d').drawImage(img, (w - iw) / 2, (h - ih) / 2, iw, ih);
+      it.still = c;
+      if (it.bt && !it.bt.destroyed) it.bt.dirtyId++;
+    }).catch((err) => WARN(err));
+  };
+
+  // From now on this PIXI picture shows our canvas
+  const takeOver = (res, url) => {
+    const L = live, base = Object.getPrototypeOf(Object.getPrototypeOf(res)).upload; // BaseImageResource: takes the source to upload
+    if (!L || typeof base !== 'function' || base.length < 4) return false;
+    const it = { url, bt: null, still: null, width: 0 };
+    keepResClass(res);
+    queueMicrotask(() => { res.createBitmap = false; }); // written right after this; the plain picture needs no bitmap
+    res.upload = function (renderer, bt, glTexture) {
+      if (it.bt !== bt) {
+        it.bt = bt;
+        bt.mipmap = 0;
+        L.fresh = false; // draw for it now: the canvas may be empty since the last task
+        if (live === L) L.items.add(it); else if (!it.still) stillLive(L, it);
+      }
+      if (live === L) {
+        try {
+          if (!L.fresh && !drawLive(L)) { // drawn in the same task as the upload: the canvas doesn't have to keep its picture
+            it.width = this.source.width;
+            return base.call(this, renderer, bt, glTexture, this.source);
+          }
+          L.used = performance.now();
+          if (!L.running) { L.running = true; L.next = L.used; requestAnimationFrame(liveLoop); }
+        } catch (e) { failLive(e); }
+      }
+      const pic = it.still || (live === L ? L.canvas : null);
+      // It stopped and the still picture isn't loaded yet: keep the last frame. A texture that never had one gets the plain
+      // picture; from our dead canvas the graphics card would take nothing, and later refuse the still picture too (black).
+      if (!pic && glTexture.width > 0) return true;
+      const src = pic || this.source;
+      if (it.width !== src.width) { it.width = src.width; glTexture.width = -1; } // another size: PIXI has to make the texture anew
+      return base.call(this, renderer, bt, glTexture, src);
+    };
+    return true;
+  };
+  // An image of the game's background gets the live one. res: known already (the settings came later), otherwise caught now
+  const assignLive = (img, url, res) => {
+    const still = () => {
+      if (bg && bg.url) countImage(url);
+      desc.set.call(img, (bg && bg.url) || url);
+    };
+    const got = (r) => {
+      let ok = false;
+      try { ok = !!r && takeOver(r, url); } catch (e) { WARN('live background:', e); }
+      if (ok) countImage(url);
+      else if (r) { WARN('live background: the game\'s pictures work differently now'); queueMicrotask(still); } else still();
+    };
+    if (res === undefined) watchResource(img, got);
+    desc.set.call(img, live.blank);
+    if (res !== undefined) got(res);
+  };
+
+  const installLive = (opts) => {
+    const st = stats.live = { frames: 0, hits: 0, steps: 0, readyMs: null, failed: true }; // failed until it works
+    if (!LIVE_LIB) { WARN('live background: its file is missing'); return; }
+    const [w, h, fps] = LIVE_LIB.SIZE[opts.quality] || LIVE_LIB.SIZE.normal;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const scene = LIVE_LIB.create(canvas, opts.id, { ...opts, async: true, fade: true, timed: true });
+    LIVE_LIB = null;
+    if (!scene) { WARN('live background: WebGL is not available'); return; }
+    try {
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#05060a';
+      ctx.fillRect(0, 0, w, h);
+      live = {
+        scene, canvas, blank: c.toDataURL('image/png'), fps, stats: st, items: new Set(), t0: performance.now(),
+        w, h, scale: 1, steps: 0, rest: 5, bad: 0, best: 1000, n: 0, late: 0, sum: 0, seenAt: 0, // easeLive
+        used: 0, next: 0, running: false, fresh: false, ready: false, onLost: () => failLive(new Error('the graphics card let go of it'))
+      };
+    } catch (e) { try { scene.destroy(); } catch (_) { /* ignore */ } throw e; }
+    if (canvas.addEventListener) canvas.addEventListener('webglcontextlost', live.onLost);
+    st.failed = false;
+    warmLive(live);
+    if (live && opts.react) installHits(opts);
+    if (live && opts.video) { // the still picture is there already; the video follows when its file has been read
+      const { id, type } = opts.video;
+      requestMusic(id).then((bytes) => {
+        musicBytes.delete(id); // the scene keeps it
+        if (!bytes) { WARN('live background: the video file is missing, showing its still picture'); return; }
+        if (live && live.scene === scene) scene.set({ video: { bytes, type } });
+      }).catch((err) => WARN('live background video:', err));
+    }
+  };
+
+  // sound name -> what the background does: [kind, power, kind, power]
+  const SIZES = { small: 0.35, medium: 0.65, large: 1 };
+  const liveHits = new Map([
+    ['clearline', ['line', 0.35]], ['clearquad', ['clear', 0.6, 'line', 1]], ['clearspin', ['clear', 0.7, 'line', 0.65]],
+    ['clearbtb', ['clear', 0.85, 'line', 0.65]], ['allclear', ['out', 1, 'clear', 1, 'all', 1]]
+  ]);
+  for (const [s, v] of Object.entries(SIZES)) {
+    liveHits.set('garbage_out_' + s, ['out', v]);
+    liveHits.set('garbage_in_' + s, ['in', v * 0.2]); // only on its way: a faint sign
+    liveHits.set('damage_' + s, ['in', v]);
+    liveHits.set('damage_' + s + '_snowy', ['in', v]);
+  }
+  for (let n = 1; n <= 16; n++) {
+    liveHits.set('combo_' + n, ['clear', 0.15 + n * 0.04]);
+    liveHits.set('combo_' + n + '_power', ['clear', Math.min(1, 0.4 + n * 0.05)]);
+  }
+  const hitTimes = new Map();
+  const liveHit = (name) => {
+    const h = liveHits.get(name);
+    if (!h || !live) return;
+    const now = performance.now(), last = hitTimes.get(name);
+    if (last !== undefined && now - last < 30) return;
+    hitTimes.set(name, now);
+    live.stats.hits++;
+    for (let i = 0; i < h.length; i += 2) live.scene.hit(h[i], h[i + 1]);
+  };
+  // Every board has an object with Play(name, …), written once as "game.sfx = …": from the first one we get its class.
+  // Listening there and not to the sounds themselves tells boards apart (IsLocal = played on this keyboard), and it also works
+  // with sounds that are muted or replaced.
+  const patchSfxProto = (o) => {
+    const p = o && typeof o === 'object' && o.self && o.self.iom && typeof o.self.iom.IsLocal === 'function' ? Object.getPrototypeOf(o) : null;
+    if (!p || p === Object.prototype || typeof p.Play !== 'function') return false;
+    const play = p.Play;
+    p.Play = function (name) {
+      try {
+        if (live && liveHits.has(name) && this.self.iom.IsLocal() && this.self.lm.H.soundSkipRate !== 0) liveHit(name);
+      } catch (e) {
+        if (!live || !live.hitError) { if (live) live.hitError = true; WARN('live background, hits:', e); }
+      }
+      return play.apply(this, arguments);
+    };
+    return true;
+  };
+  const installHits = (opts) => {
+    // the stack is high: a sound at the start and a siren every 1-2 s while it lasts; hyperalert = about to top out
+    if (opts.reactDanger) for (const n of ['damage_alert', 'warning', 'hyperalert']) liveHits.set(n, ['danger', 1]);
+    if (opts.reactDrop) liveHits.set('harddrop', ['drop', 0.6]);
+    Object.defineProperty(Object.prototype, 'sfx', {
+      configurable: true,
+      enumerable: false,
+      get() { return undefined; },
+      set(v) {
+        try {
+          Object.defineProperty(this, 'sfx', { value: v, writable: true, configurable: true, enumerable: true });
+        } catch (_) { return; }
+        try { if (patchSfxProto(v)) delete Object.prototype.sfx; } catch (e) { WARN('live background, hits:', e); }
+      }
+    });
+  };
+
+  const assign = (img, url, res) => {
+    if (live && RE_BG.test(url)) return assignLive(img, url, res);
     let rep = null;
     try { rep = replacementFor(url); } catch (e) { WARN('could not replace an image:', e); rep = null; }
     if (rep && typeof rep.then !== 'function') countImage(url);
@@ -398,7 +692,9 @@
       const url = String(value);
       if (isOurs(url)) {
         if (!ready) {
-          pending.push([this, url]); // settings haven't arrived yet: wait a little
+          const wait = [this, url, null]; // settings haven't arrived yet: wait a little
+          pending.push(wait);
+          if (LIVE_LIB && RE_BG.test(url)) watchResource(this, (r) => { wait[2] = r; }); // can only be caught now
           return;
         }
         return assign(this, url);
@@ -1609,7 +1905,9 @@
   // We catch the tint assignment right after colorshadow is read (csArmed) and:
   //   piece     → our ghost; its color is replaced with the piece color of the skin you use (Clean Pro blue on Clean Pro etc.)
   //   tp-skin   → the ghost's texture is replaced with your skin's piece and left white: ghost = transparent piece
-  // In both the ghost's opacity is the one chosen in the panel (ghostStyle.alpha, 50% by default) instead of
+  //   frame / skin-frame → the texture is replaced with a white outline (plain, or cut from your skin's own border)
+  //                        and tinted in the skin's piece color
+  // In all of them the ghost's opacity is the one chosen in the panel (ghostStyle.alpha, 50% by default) instead of
   // TETR.IO's SHADOW VISIBILITY setting.
   const PIECES = ['z', 'l', 'o', 's', 'i', 'j', 't'];
   const PIECE_POS = { z: [0, 0], l: [1, 0], o: [2, 0], s: [3, 0], i: [4, 0], j: [0, 1], t: [1, 1] };
@@ -1619,7 +1917,7 @@
    [16727357, 16750653, 16580413, 5111613, 4063176, 4020223, 15678975]]
     .forEach((tbl) => tbl.forEach((v, k) => TINT_TO_PIECE.set(v, PIECES[k])));
 
-  let ghostStyle = null;      // { style: 'piece' | 'tp-skin' }
+  let ghostStyle = null;      // { style: 'piece' | 'tp-skin' | 'frame' | 'skin-frame', alpha }
   let csArmed = false;
   let ghostPalette = null;    // piece mode: piece → color (number)
   const ghostSheets = {};     // tp modes: 'hd' | 'uhd' → canvas
@@ -1658,6 +1956,179 @@
     return Object.keys(pal).length === PIECES.length ? pal : null;
   };
 
+  // >>> ghost frame (pure functions on the pixels of one n × n cell; tests/ghost.test.js reads this block)
+  // Plain frame: a white outline of about 3 px on the 46 px cell with a small gap around it; the game tints it.
+  const FRAME_FILL = 0.13;
+  const plainFrame = (n) => {
+    const out = new Uint8ClampedArray(n * n * 4).fill(255);
+    const gap = Math.max(1, Math.round(n / 46)), end = gap + Math.max(2, Math.round(n * 3 / 46));
+    for (let y = 0; y < n; y++) {
+      for (let x = 0; x < n; x++) {
+        const d = Math.min(x, y, n - 1 - x, n - 1 - y);
+        out[(y * n + x) * 4 + 3] = d < gap ? 0 : d < end ? 255 : Math.round(255 * FRAME_FILL);
+      }
+    }
+    return out;
+  };
+
+  // Distance of every pixel to the block's outer edge (transparent pixels joined to the cell's edge are outside, holes in
+  // the block are not). null: nothing to follow in this cell.
+  const cellShape = (px, n) => {
+    let top = 0;
+    for (let i = 3; i < px.length; i += 4) if (px[i] > top) top = px[i];
+    if (top < 16) return null;
+    const N = n * n, out = new Uint8Array(N), todo = [];
+    const visit = (x, y) => {
+      if (x < 0 || y < 0 || x >= n || y >= n) return;
+      const i = y * n + x;
+      if (!out[i] && px[i * 4 + 3] < top / 2) { out[i] = 1; todo.push(i); }
+    };
+    for (let k = 0; k < n; k++) { visit(k, 0); visit(k, n - 1); visit(0, k); visit(n - 1, k); }
+    while (todo.length) {
+      const i = todo.pop(), x = i % n, y = (i - x) / n;
+      visit(x - 1, y); visit(x + 1, y); visit(x, y - 1); visit(x, y + 1);
+    }
+    const dist = new Float32Array(N);
+    let area = 0;
+    for (let i = 0; i < N; i++) {
+      const x = i % n, y = (i - x) / n;
+      if (!out[i]) { area++; dist[i] = Math.min(x, y, n - 1 - x, n - 1 - y) + 1; }
+    }
+    if (area < N * 0.2) return null;
+    const steps = [[-1, 0, 1], [0, -1, 1], [-1, -1, Math.SQRT2], [1, -1, Math.SQRT2],
+      [-2, -1, 2.236], [2, -1, 2.236], [-1, -2, 2.236], [1, -2, 2.236]];
+    for (const dir of [1, -1]) {
+      for (let k = 0; k < N; k++) {
+        const i = dir > 0 ? k : N - 1 - k, x = i % n, y = (i - x) / n;
+        for (const [dx, dy, w] of steps) {
+          const a = x + dx * dir, b = y + dy * dir;
+          if (a >= 0 && b >= 0 && a < n && b < n) dist[i] = Math.min(dist[i], dist[b * n + a] + w);
+        }
+      }
+    }
+    return { dist, out, top, full: area > N * 0.97 };
+  };
+
+  // How thick the block's own border is, in pixels; 0 = no border found. Rings from the edge inwards are averaged for each
+  // side on its own (a light top and a dark bottom would cancel out); the border ends at the first clear color change.
+  const borderWidth = (px, n, shape) => {
+    const max = Math.round(n * 0.26);
+    const sum = new Float64Array(4 * (max + 2) * 4);
+    for (let y = 0; y < n; y++) {
+      for (let x = 0; x < n; x++) {
+        const i = y * n + x, r = Math.floor(shape.dist[i] - 0.5);
+        if (shape.out[i] || r > max + 1) continue;
+        const u = x + 0.5 - n / 2, v = y + 0.5 - n / 2;
+        if (Math.abs(Math.abs(u) - Math.abs(v)) < n * 0.06) continue; // corners: two sides meet
+        const at = ((Math.abs(u) > Math.abs(v) ? (u < 0 ? 0 : 1) : (v < 0 ? 2 : 3)) * (max + 2) + r) * 4;
+        const a = px[i * 4 + 3] / shape.top;
+        for (let c = 0; c < 3; c++) sum[at + c] += px[i * 4 + c] * a;
+        sum[at + 3]++;
+      }
+    }
+    // Color step between the two rings before and the two rings after r, mean of the four sides
+    const w = n > 60 ? 2 : 1;
+    const step = (r) => {
+      let all = 0;
+      for (let side = 0; side < 4; side++) {
+        let d = 0;
+        for (let c = 0; c < 3; c++) {
+          const mean = (from) => {
+            let s = 0, m = 0;
+            for (let k = from; k < from + w; k++) { const at = (side * (max + 2) + k) * 4; s += sum[at + c]; m += sum[at + 3]; }
+            return m ? s / m : 0;
+          };
+          d += Math.abs(mean(r) - mean(r - w));
+        }
+        all += d / 3;
+      }
+      return all / 4;
+    };
+    const steps = [];
+    let best = 0;
+    for (let r = w; r + w <= max + 1; r++) { steps[r] = step(r); if (steps[r] > best) best = steps[r]; }
+    if (best < 9) return 0;
+    for (let r = w; r + w <= max + 1; r++) {
+      if (steps[r] >= Math.max(9, best * 0.45) && !(steps[r + 1] > steps[r])) return Math.min(n * 0.17, Math.max(n * 0.06, r));
+    }
+    return 0;
+  };
+
+  // The cell with only its border left (width t), white with the border's own light and shade as brightness
+  const borderFrame = (px, n, shape, t) => {
+    if (!shape || (!t && shape.full)) return plainFrame(n);
+    const w = t || n * 3 / 46;
+    const light = (i) => px[i] * 0.299 + px[i + 1] * 0.587 + px[i + 2] * 0.114;
+    const ring = [];
+    for (let i = 0; i < n * n; i++) if (!shape.out[i] && shape.dist[i] - 0.5 < w) ring.push(light(i * 4));
+    ring.sort((a, b) => a - b);
+    const high = (ring[Math.floor(ring.length * 0.6)] || 0) + 12; // most of the border at full strength
+    const out = new Uint8ClampedArray(n * n * 4).fill(255);
+    for (let i = 0; i < n * n; i++) {
+      const x = i % n;
+      let a;
+      if (shape.out[i]) { // only the smoothed pixels right at the edge, not a shadow or glow around the block
+        const edge = (x > 0 && !shape.out[i - 1]) || (x < n - 1 && !shape.out[i + 1]) || (i >= n && !shape.out[i - n]) || (i < n * n - n && !shape.out[i + n]);
+        a = edge ? px[i * 4 + 3] / shape.top : 0;
+      } else {
+        const k = Math.max(0, Math.min(1, w - shape.dist[i] + 1)); // 1 in the border, one soft pixel, 0 inside
+        a = FRAME_FILL + (1 - FRAME_FILL) * k;
+        if (t && k > 0) out[i * 4] = out[i * 4 + 1] = out[i * 4 + 2] = Math.round(255 * (0.5 + 0.5 * Math.min(1, (light(i * 4) + 12) / high)));
+      }
+      out[i * 4 + 3] = Math.round(255 * a);
+    }
+    return out;
+  };
+
+  // The piece's color for a frame: strong colors count most (a white shine or a dark middle doesn't), never too dark to see
+  const frameColor = (px, dark) => {
+    let r = 0, g = 0, b = 0, w = 0;
+    for (let i = 0; i < px.length; i += 4) {
+      const c = (Math.max(px[i], px[i + 1], px[i + 2]) - Math.min(px[i], px[i + 1], px[i + 2])) / 255;
+      const k = px[i + 3] / 255 * (c * c + 0.0005);
+      r += px[i] * k; g += px[i + 1] * k; b += px[i + 2] * k; w += k;
+    }
+    if (!w) return null;
+    const top = Math.max(r, g, b) / w;
+    const k = dark ? 1 / w : Math.max(1, 215 / Math.max(1, top)) / w; // dark: the board is white
+    if (top < 1 && !dark) return 0xd7d7d7;
+    const rgb = [r, g, b].map((v) => Math.min(255, v * k));
+    const lum = rgb[0] * 0.299 + rgb[1] * 0.587 + rgb[2] * 0.114;
+    if (dark && lum > 165) rgb.forEach((v, i) => { rgb[i] = v * 165 / lum; }); // white and pale skins would vanish on it
+    const mix = dark ? 0 : Math.max(0, (100 - lum) / (255 - lum)); // a pure blue line would hardly show on a black board
+    return rgb.reduce((all, v) => (all << 8) | Math.round(v + (255 - v) * mix), 0);
+  };
+
+  // cells: the pixels of the seven pieces. One border width for all of them (the middle one), so the pieces match.
+  const frameCells = (cells, n, fromSkin) => {
+    if (!fromSkin) return cells.map(() => plainFrame(n));
+    const shapes = cells.map((px) => cellShape(px, n));
+    const widths = cells.map((px, k) => (shapes[k] ? borderWidth(px, n, shapes[k]) : 0)).sort((a, b) => a - b);
+    const t = widths[widths.length >> 1];
+    return cells.map((px, k) => borderFrame(px, n, shapes[k], t));
+  };
+  // <<< ghost frame
+
+  // Turns a piece sheet into a sheet of frames in the same layout; also sets the piece colors
+  const frameSheet = (c, fromSkin, own) => {
+    const ctx = c.getContext('2d'), k = c.width / 256, n = Math.round(46 * k);
+    const at = (p) => [Math.round(k * (1 + PIECE_POS[p][0] * 48)), Math.round(k * (1 + PIECE_POS[p][1] * 48))];
+    const cells = PIECES.map((p) => ctx.getImageData(...at(p), n, n).data);
+    if (own && !ghostPalette) {
+      const pal = {};
+      PIECES.forEach((p, i) => { const v = frameColor(cells[i], !!(board && board.invert)); if (v !== null) pal[p] = v; });
+      ghostPalette = pal;
+    }
+    ctx.clearRect(0, 0, c.width, c.height);
+    frameCells(cells, n, fromSkin).forEach((px, i) => {
+      const d = ctx.createImageData(n, n);
+      d.data.set(px);
+      ctx.putImageData(d, ...at(PIECES[i]));
+    });
+    return c;
+  };
+  const isFrame = (st) => st === 'frame' || st === 'skin-frame';
+
   const prepareGhostStyle = () => {
     const st = ghostStyle && ghostStyle.style;
     if (!st) return;
@@ -1673,8 +2144,10 @@
     const urls = ownSheet
       ? { hd: ownSheet.hd || ownSheet.uhd, uhd: ownSheet.uhd || ownSheet.hd }
       : { hd: '/res/skins/minos/tetrio.png', uhd: '/res/skins/minos/tetrio.2x.png' };
+    // The frames too: 'skin-frame' of a connected skin (its blocks have no border of their own) is the plain frame
+    const fromSkin = st === 'skin-frame' && !(m && m.type === 'connected');
     for (const res of ['hd', 'uhd']) {
-      loadSheetCanvas(urls[res]).then((c) => { ghostSheets[res] = c; }).catch(fail);
+      loadSheetCanvas(urls[res]).then((c) => { ghostSheets[res] = isFrame(st) ? frameSheet(c, fromSkin, !!ownSheet) : c; }).catch(fail);
     }
   };
 
@@ -1704,13 +2177,15 @@
     const piece = TINT_TO_PIECE.get(value);
     if (!piece || !ghostStyle || !(sprite.alpha < 1 || ghostSprites.has(sprite))) return value; // not the ghost
     ghostSprites.add(sprite); // at 100% opacity it can't be told apart by its transparency next time
-    sprite.alpha = typeof ghostStyle.alpha === 'number' ? ghostStyle.alpha : 0.5;
+    const a = typeof ghostStyle.alpha === 'number' ? ghostStyle.alpha : 0.5;
+    sprite.alpha = isFrame(ghostStyle.style) ? 1 - (1 - a) * (1 - a) : a; // a thin line needs more: 50% -> 75%
     stats.ghosts = (stats.ghosts || 0) + 1;
     if (ghostStyle.style === 'piece') return ghostPalette ? ghostPalette[piece] : value;
     const t = pieceTexture(sprite, piece);
     if (!t) return value; // piece sheet not loaded yet: keep our ghost in the piece color this time
     sprite.texture = t;
     stats.ghostPieces = (stats.ghostPieces || 0) + 1;
+    if (isFrame(ghostStyle.style)) return ghostPalette && ghostPalette[piece] !== undefined ? ghostPalette[piece] : value;
     return 0xffffff;
   };
 
@@ -2139,6 +2614,7 @@
 
   // Add-on off: undo the hooks installed up front so the game runs as if the add-on weren't there
   const uninstall = () => {
+    stopLive();
     forceColorShadow = false;
     restoreParse();
     Object.defineProperty(HTMLImageElement.prototype, 'src', desc);
@@ -2151,7 +2627,7 @@
 
   const flush = () => {
     ready = true;
-    for (const [img, url] of pending.splice(0)) assign(img, url);
+    for (const [img, url, res] of pending.splice(0)) assign(img, url, res);
     maybeEnableConnected();
     decodeAllSfx();
   };
@@ -2194,6 +2670,11 @@
     if (skin) LOG('custom skin loaded:', skin.name || '(unnamed)');
     if (bg) LOG('custom background loaded');
     if (board) LOG('board settings loaded', board);
+    if (data && data.live) {
+      if (!bg && data.live.image) bg = { url: data.live.image }; // the still picture if the scene doesn't work
+      try { installLive(data.live); } catch (err) { WARN('live background:', err); }
+    }
+    LIVE_LIB = null; // off, or taken over: the scenes' code isn't needed any more
     if (sfx) LOG('custom sound settings:', Object.keys(sfx.map || {}).length);
     // Only install hooks for features that are on
     if (gbFade || (board && board.stack && (board.stack.enabled || board.stack.asGarbage))) installStackHook();
@@ -2218,7 +2699,7 @@
     }
     // What the panel shows under "What's working now"
     stats.on = {
-      skin: !!(skin && skin.minos), ghost: !!(ghostStyle || (skin && skin.ghost)), ghostStyle: !!ghostStyle, bg: !!bg,
+      skin: !!(skin && skin.minos), ghost: !!(ghostStyle || (skin && skin.ghost)), ghostStyle: !!ghostStyle, bg: !!(data && data.bg), live: !!(data && data.live),
       board: !!(board && (board.grid || board.gridAlpha < 0.999 || board.invert || board.blackBorder || board.bgColor)), garbage: !!garbage, fade: !!gbFade, theme: !!theme,
       stack: !!(board && board.stack), sfx: !!sfx, music: !!(data && data.music), skipEnd: !!(data && data.game && data.game.skipEnd),
       centerSelf: !!(data && data.game && data.game.centerSelf), fpsCap: !!(data && data.game && data.game.fpsCap > 0)

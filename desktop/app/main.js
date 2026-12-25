@@ -306,6 +306,7 @@ let loadedSig = null;   // fingerprint of the settings the game runs with (paylo
 const payloadLib = require('./tskin/payload.js');
 const sigOf = (store) => payloadLib.sig(payloadLib.buildFrom(store || {}));
 const gameTrOf = (store) => (store.master === false ? null : store.gameTr || null);
+const gameLang = () => ['gamelang-data.js', 'gamelang.js'].map((f) => fs.readFileSync(path.join(HERE, 'tskin', f), 'utf8')).join('\n');
 const boot = () => {
   flushStore(); // changes made in the panel a moment ago
   const file = findSettings();
@@ -323,12 +324,27 @@ const boot = () => {
   try {
     const data = payloadLib.buildFrom(store);
     const read = (f) => fs.readFileSync(path.join(HERE, 'tskin', f), 'utf8');
+    const sig = payloadLib.sig(data); // of the settings as they are: the panel compares it with its own
+    let live = '';
+    if (data.live) {
+      try {
+        if (!/^[a-z-]{1,40}$/.test(data.live.id)) throw new Error('unknown scene');
+        live = read('livebg.js') + '\n;' + read(path.join('scenes', data.live.id + '.js'));
+      } catch (e) {
+        log('live background is off, its files could not be read:', e.message);
+        if (data.live.image && !data.bg) data.bg = { url: data.live.image };
+        data.live = null;
+        live = '';
+      }
+    }
+    const gameTr = gameTrOf(store);
     value = {
       inject: read('inject.js'),
-      gameLang: read('gamelang-data.js') + '\n' + read('gamelang.js'),
-      gameTr: gameTrOf(store),
+      live, // the animated background's code with the chosen scene; empty when it is off
+      gameLang: gameTr && gameTr.on ? gameLang() : '', // 220 KB; asked for later if it is turned on while the game runs
+      gameTr,
       payload: JSON.stringify(data),
-      sig: payloadLib.sig(data),
+      sig,
       version: VERSION,
       hint: T('f9hint'),
       log: logWanted(store)
@@ -354,6 +370,11 @@ ipcMain.on('tskin:boot', (e) => {
     panel.webContents.send('tskin:st-changed', { loadedSig: { newValue: loadedSig }, needsReload: { newValue: false } });
     panel.webContents.send('tskin:msg', { type: 'tskin:loaded' });
   }
+});
+ipcMain.on('tskin:gamelang', (e) => {
+  let code = '';
+  try { code = gameLang(); } catch (err) { log('game language:', err.message); }
+  e.returnValue = code;
 });
 ipcMain.on('tskin:log', (_e, msg) => log(String(msg)));
 

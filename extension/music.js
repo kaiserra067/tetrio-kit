@@ -130,6 +130,7 @@
     const head = (await store.get(fileKey(id)))[fileKey(id)];
     await store.remove([fileKey(id), ...partKeys(id, head)]);
   }
+  window.TSkinFiles = { write: writeFile, read: readFile, remove: deleteFile }; // also for moving wallpapers (popup.js, ids video-*)
   // Songs added before 1.14 (browser): store them in pieces once
   async function splitOldFiles() {
     if (window.tskinDesktop) return;

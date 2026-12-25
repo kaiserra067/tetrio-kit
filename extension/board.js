@@ -1,7 +1,7 @@
 // "Board" tab: grid opacity, background color, black frame, placed pieces.
 // Settings are kept in chrome.storage.local.board:
 // { gridAlpha: 0..1, invert: bool, blackBorder: bool, bgColor: '#rrggbb' | null,
-//   grid: { style, color, cell, cell2, custom, customSheet },
+//   grid: { style, color, cell, cell2, custom, customSheet, size, every, lines, coloring, color2, baked },
 //   stack: { enabled, color, edge, keepGarbage, asGarbage } }
 (() => {
   const STACK_COLORS = [
@@ -16,7 +16,10 @@
     bgColor: null,
     // Grid look: style 'default' (the game's) / built-in id / 'custom'; cell(+cell2) = the built-in style's cell
     // image; custom = your uploaded cell (92 px) or whole 1024 sheet (customSheet); color = '#rrggbb' or null (white)
-    grid: { style: 'default', color: null, cell: null, cell2: null, custom: null, customSheet: false },
+    grid: { style: 'default', color: null, cell: null, cell2: null, custom: null, customSheet: false,
+      // Built-in looks: size of a cute pattern, 'all' | 'other' cells, thin cell lines, coloring 'one' | 'two' | 'pastel'
+      // (the last two are painted into the cell image: baked)
+      size: 1, tilt: false, every: 'all', lines: false, coloring: 'one', color2: '#ff9dc0', baked: false },
     stack: { enabled: false, color: '#000000', edge: true, keepGarbage: true, asGarbage: false }
   };
   // Cells of the skin sheet: Z L O S I / J T hold garbage dark-garbage
@@ -152,6 +155,70 @@
   const corners = [[0, 0], [CELL, 0], [0, CELL], [CELL, CELL]];
   // Runs f(x, y) for the four cells of a pattern that repeats every two cells (two: true, drawn on 2×2 cells)
   const each4 = (f) => { for (const y of [0, CELL]) for (const x of [0, CELL]) f(x, y); };
+  // Cute patterns: one small picture in the middle of a cell, drawn in white around (0, 0) in a box of about -1..1.
+  // cut() draws holes (eyes, mouths) into it.
+  const dot = (x, a, b, r, ry = r, turn = 0) => { x.beginPath(); x.ellipse(a, b, r, ry, turn, 0, Math.PI * 2); x.fill(); };
+  const cut = (x, f) => { x.save(); x.globalCompositeOperation = 'destination-out'; f(); x.restore(); };
+  const shape = (x, d) => x.fill(new Path2D(d));
+  const face = (x, y = 0, w = 0.34) => cut(x, () => {
+    dot(x, -w, y, 0.1, 0.13); dot(x, w, y, 0.1, 0.13);
+    x.lineWidth = 0.09; x.lineCap = 'round';
+    x.beginPath(); x.arc(-0.1, y + 0.16, 0.1, 0.1, Math.PI - 0.1); x.stroke();
+    x.beginPath(); x.arc(0.1, y + 0.16, 0.1, 0.1, Math.PI - 0.1); x.stroke();
+  });
+  const MOTIFS = [
+    ['heart', 'Hearts', (x) => shape(x, 'M0 .85C-1.3 -.05 -.95 -.85 -.45 -.85C-.2 -.85 -.05 -.7 0 -.5C.05 -.7 .2 -.85 .45 -.85C.95 -.85 1.3 -.05 0 .85Z')],
+    ['star', 'Stars', (x) => {
+      x.lineJoin = 'round'; x.lineWidth = 0.28; x.beginPath();
+      for (let i = 0; i < 10; i++) { const r = i % 2 ? 0.42 : 0.82, a = i * Math.PI / 5 - Math.PI / 2; x.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+      x.closePath(); x.fill(); x.stroke();
+    }],
+    ['paw', 'Paws', (x) => {
+      shape(x, 'M0 -.08C.4 -.08 .72 .4 .62 .68C.52 .92 .25 .78 0 .78C-.25 .78 -.52 .92 -.62 .68C-.72 .4 -.4 -.08 0 -.08Z');
+      dot(x, -0.72, -0.1, 0.2, 0.27, -0.4); dot(x, 0.72, -0.1, 0.2, 0.27, 0.4); dot(x, -0.27, -0.56, 0.2, 0.28, -0.1); dot(x, 0.27, -0.56, 0.2, 0.28, 0.1);
+    }],
+    ['cat', 'Cats', (x) => { shape(x, 'M-.8 -.9L-.25 -.5L.25 -.5L.8 -.9L.86 .1L-.86 .1Z'); dot(x, 0, 0.12, 0.88, 0.68); face(x, 0.08); }],
+    ['bunny', 'Bunnies', (x) => { dot(x, -0.32, -0.55, 0.19, 0.48, -0.12); dot(x, 0.32, -0.55, 0.19, 0.48, 0.12); dot(x, 0, 0.32, 0.72, 0.6); face(x, 0.28, 0.3); }],
+    ['bear', 'Bears', (x) => {
+      dot(x, -0.6, -0.55, 0.3); dot(x, 0.6, -0.55, 0.3); dot(x, 0, 0.08, 0.85, 0.76);
+      cut(x, () => { dot(x, -0.36, -0.05, 0.1, 0.12); dot(x, 0.36, -0.05, 0.1, 0.12); x.lineWidth = 0.07; x.beginPath(); x.ellipse(0, 0.32, 0.3, 0.23, 0, 0, Math.PI * 2); x.stroke(); dot(x, 0, 0.24, 0.11, 0.08); });
+    }],
+    ['flower', 'Flowers', (x) => { for (let i = 0; i < 5; i++) { const a = i * Math.PI * 0.4 - Math.PI / 2; dot(x, Math.cos(a) * 0.5, Math.sin(a) * 0.5, 0.38); } cut(x, () => dot(x, 0, 0, 0.23)); }],
+    ['sakura', 'Blossoms', (x) => {
+      for (let i = 0; i < 5; i++) { x.save(); x.rotate(i * Math.PI * 0.4); shape(x, 'M0 -.1C-.42 -.35 -.36 -.85 -.13 -.95L0 -.78L.13 -.95C.36 -.85 .42 -.35 0 -.1Z'); x.restore(); }
+      dot(x, 0, 0, 0.09);
+    }],
+    ['cloud', 'Clouds', (x) => { dot(x, -0.5, 0.18, 0.4); dot(x, 0.52, 0.2, 0.38); dot(x, -0.08, -0.15, 0.52); x.fillRect(-0.5, 0.1, 1.02, 0.48); face(x, 0.12, 0.28); }],
+    ['moon', 'Moons', (x) => { dot(x, 0, 0, 0.85); cut(x, () => dot(x, 0.42, -0.2, 0.72)); x.save(); x.translate(0.45, -0.25); x.scale(0.3, 0.3); shape(x, 'M0 -1L.26 -.26L1 0L.26 .26L0 1L-.26 .26L-1 0L-.26 -.26Z'); x.restore(); }],
+    ['berry', 'Strawberries', (x) => {
+      shape(x, 'M0 .92C-.45 .75 -.85 .2 -.72 -.2C-.62 -.5 -.2 -.45 0 -.36C.2 -.45 .62 -.5 .72 -.2C.85 .2 .45 .75 0 .92Z');
+      shape(x, 'M0 -.42L-.5 -.62L-.16 -.68L0 -.95L.16 -.68L.5 -.62Z');
+      cut(x, () => { for (const [a, b] of [[-0.38, -0.05], [0, 0.02], [0.38, -0.05], [-0.2, 0.32], [0.2, 0.32], [0, 0.62]]) dot(x, a, b, 0.05, 0.09); });
+    }],
+    ['smile', 'Smileys', (x) => { dot(x, 0, 0, 0.82); cut(x, () => { dot(x, -0.28, -0.18, 0.1, 0.15); dot(x, 0.28, -0.18, 0.1, 0.15); x.lineWidth = 0.11; x.lineCap = 'round'; x.beginPath(); x.arc(0, 0.08, 0.42, 0.25, Math.PI - 0.25); x.stroke(); }); }],
+    ['bow', 'Bows', (x) => { shape(x, 'M-.1 0C-.4 -.5 -.95 -.65 -.95 -.4L-.95 .4C-.95 .65 -.4 .5 -.1 0ZM.1 0C.4 -.5 .95 -.65 .95 -.4L.95 .4C.95 .65 .4 .5 .1 0ZM-.1 .15L-.45 .85L-.2 .78L0 .25L.2 .78L.45 .85L.1 .15Z'); dot(x, 0, 0, 0.21); }],
+    ['bubble', 'Bubbles', (x) => {
+      x.lineWidth = 0.1;
+      for (const [a, b, r] of [[-0.2, 0.15, 0.58], [0.58, -0.45, 0.3], [0.62, 0.62, 0.17]]) { x.beginPath(); x.arc(a, b, r, 0, Math.PI * 2); x.stroke(); x.beginPath(); x.arc(a, b, r * 0.62, Math.PI, Math.PI * 1.45); x.stroke(); }
+    }],
+    ['fish', 'Fish', (x) => { dot(x, -0.18, 0, 0.62, 0.44); shape(x, 'M.3 0L.92 -.45Q.78 0 .92 .45Z'); cut(x, () => { dot(x, -0.45, -0.08, 0.09); x.lineWidth = 0.07; x.beginPath(); x.arc(-0.5, 0, 0.45, -0.7, 0.7); x.stroke(); }); }],
+    ['duck', 'Ducklings', (x) => { dot(x, 0.12, 0.35, 0.68, 0.45); dot(x, -0.28, -0.32, 0.45); shape(x, 'M.5 .2L.95 -.12L.8 .5ZM-.66 -.38L-.98 -.22L-.64 -.1Z'); cut(x, () => { dot(x, -0.4, -0.4, 0.09); x.lineWidth = 0.08; x.beginPath(); x.arc(0.2, 0.22, 0.26, 0.2, Math.PI - 0.4); x.stroke(); }); }],
+    ['ghosty', 'Little ghosts', (x) => { shape(x, 'M-.7 .8L-.7 -.1C-.7 -1.1 .7 -1.1 .7 -.1L.7 .8L.35 .55L0 .8L-.35 .55Z'); face(x, -0.15, 0.28); }],
+    ['shroom', 'Mushrooms', (x) => { shape(x, 'M-.92 .1C-.9 -1.1 .9 -1.1 .92 .1Z'); shape(x, 'M-.36 .2L.36 .2L.42 .7Q0 .98 -.42 .7Z'); cut(x, () => { dot(x, -0.42, -0.25, 0.16); dot(x, 0.12, -0.5, 0.17); dot(x, 0.5, -0.13, 0.13); dot(x, -0.14, 0.45, 0.06, 0.09); dot(x, 0.14, 0.45, 0.06, 0.09); }); }],
+    ['cone', 'Ice creams', (x) => { dot(x, 0, -0.35, 0.55); dot(x, -0.4, -0.05, 0.2); dot(x, 0, 0, 0.22); dot(x, 0.4, -0.05, 0.2); shape(x, 'M-.42 .24L.42 .24L0 .98Z'); cut(x, () => { dot(x, -0.2, -0.36, 0.08, 0.1); dot(x, 0.2, -0.36, 0.08, 0.1); }); }],
+    ['candy', 'Candies', (x) => { dot(x, 0, 0, 0.5); shape(x, 'M-.42 0L-.95 -.42L-.82 0L-.95 .42ZM.42 0L.95 -.42L.82 0L.95 .42Z'); cut(x, () => { x.lineWidth = 0.09; for (const a of [-0.24, 0, 0.24]) { x.beginPath(); x.moveTo(a - 0.14, 0.4); x.quadraticCurveTo(a + 0.12, 0, a + 0.14, -0.4); x.stroke(); } }); }],
+    ['planet', 'Planets', (x) => { dot(x, 0, 0, 0.55); cut(x, () => { x.lineWidth = 0.3; x.beginPath(); x.ellipse(0, 0, 0.92, 0.27, -0.35, -0.2, Math.PI + 0.2); x.stroke(); }); x.lineWidth = 0.13; x.beginPath(); x.ellipse(0, 0, 0.92, 0.27, -0.35, -0.35, Math.PI + 0.35); x.stroke(); }],
+    ['butterfly', 'Butterflies', (x) => { for (const s of [-1, 1]) { dot(x, s * 0.47, -0.32, 0.42, 0.36, s * -0.6); dot(x, s * 0.38, 0.38, 0.3, 0.34, s * 0.5); } cut(x, () => { dot(x, -0.52, -0.34, 0.13); dot(x, 0.52, -0.34, 0.13); x.fillRect(-0.12, -0.6, 0.04, 1.3); x.fillRect(0.08, -0.6, 0.04, 1.3); }); dot(x, 0, 0.05, 0.08, 0.6); }],
+    ['clover', 'Clovers', (x) => { for (let i = 0; i < 4; i++) { x.save(); x.rotate(i * Math.PI / 2 + Math.PI / 4); shape(x, 'M0 -.04C-.5 -.35 -.42 -.88 -.16 -.86Q-.04 -.85 0 -.72Q.04 -.85 .16 -.86C.42 -.88 .5 -.35 0 -.04Z'); x.restore(); } x.lineWidth = 0.11; x.lineCap = 'round'; x.beginPath(); x.moveTo(0, 0.05); x.quadraticCurveTo(0.05, 0.6, 0.3, 0.9); x.stroke(); }],
+    ['snow', 'Snowflakes', (x) => {
+      x.lineWidth = 0.12; x.lineCap = 'round';
+      for (let i = 0; i < 6; i++) { x.save(); x.rotate(i * Math.PI / 3); x.beginPath(); x.moveTo(0, 0); x.lineTo(0, -0.85); x.moveTo(-0.22, -0.75); x.lineTo(0, -0.52); x.lineTo(0.22, -0.75); x.stroke(); x.restore(); }
+    }]
+  ].map(([id, name, motif]) => ({ id, name, motif, cute: true }));
+  // Four different pictures over 2×2 cells
+  const mixOf = (id, name, ids) => { const mix = ids.map((i) => MOTIFS.find((m) => m.id === i)); return { id, name, motif: mix[0].motif, mix, cute: true }; };
+  MOTIFS.unshift(mixOf('mix-pets', 'Pet mix', ['cat', 'paw', 'bunny', 'bear']), mixOf('mix-sweets', 'Sweet mix', ['berry', 'candy', 'heart', 'cone']), mixOf('mix-sky', 'Sky mix', ['moon', 'star', 'cloud', 'planet']));
+  const PASTELS = ['#ffb3c7', '#ffe3a3', '#a8d8ff', '#c9b6ff'];
   const GRID_STYLES = [
     { id: 'default', name: 'Game', sub: 'the game\'s own' },
     {
@@ -222,6 +289,24 @@
         for (const [a, b] of corners) { x.beginPath(); x.arc(a ? CELL - 15 : 15, b ? CELL - 15 : 15, 5, 0, Math.PI * 2); x.fill(); }
       }
     },
+    {
+      id: 'waves', name: 'Waves', sub: 'soft scales', cute: true, two: true,
+      draw: (x) => {
+        x.lineWidth = 3;
+        for (let j = 0; j <= 4; j++) for (let i = -1; i <= 2; i++) for (const r of [44, 30, 16]) {
+          x.beginPath(); x.arc((i + (j % 2 ? 0.5 : 0)) * CELL + CELL / 2, j * CELL / 2 + CELL / 2, r, Math.PI, Math.PI * 2); x.stroke();
+        }
+      }
+    },
+    {
+      id: 'gingham', name: 'Picnic', sub: 'checked cloth', cute: true,
+      draw: (x) => { x.globalAlpha = 0.42; x.fillRect(0, 0, CELL, CELL / 2); x.fillRect(0, 0, CELL / 2, CELL); x.globalAlpha = 1; }
+    },
+    {
+      id: 'stitch', name: 'Stitches', sub: 'sewn squares', cute: true,
+      draw: (x) => { x.lineWidth = 4; x.lineCap = 'round'; x.setLineDash([9, 9.3]); x.beginPath(); if (x.roundRect) x.roundRect(8, 8, CELL - 16, CELL - 16, 12); else x.rect(8, 8, CELL - 16, CELL - 16); x.stroke(); x.setLineDash([]); }
+    },
+    ...MOTIFS,
     { id: 'custom', name: 'Yours', sub: 'uploaded' }
   ];
   const styleById = (id) => GRID_STYLES.find((s) => s.id === id) || GRID_STYLES[0];
@@ -237,8 +322,37 @@
     const a = newCanvas(st.two ? CELL * 2 : CELL);
     const x = a.getContext('2d');
     x.fillStyle = x.strokeStyle = '#ffffff';
-    st.draw(x);
+    if (st.motif) motifAt(x, st, CELL / 2, CELL / 2, 1); else st.draw(x);
     return [a, st.skipOther ? newCanvas(CELL) : a];
+  };
+  const motifAt = (x, st, cx, cy, size, turn = 0) => { x.save(); x.translate(cx, cy); x.rotate(turn); x.scale(29 * size, 29 * size); st.motif(x); x.restore(); };
+  // The same with the player's options (g = board.grid): { cells: [cell, other cell], two, baked }
+  const styledCells = (st, g) => {
+    const size = st.motif ? Math.min(1.5, Math.max(0.5, g.size || 1)) : 1, other = g.every === 'other' && !!st.motif, painted = g.coloring === 'two' || g.coloring === 'pastel';
+    if (size === 1 && !st.mix && !(g.tilt && st.motif) && !other && !g.lines && !painted) return { cells: styleCells(st), two: !!st.two, baked: false };
+    const c = newCanvas(CELL * 2), x = c.getContext('2d');
+    x.fillStyle = x.strokeStyle = '#ffffff';
+    const base = st.motif ? null : styleCells(st);
+    if (st.two) x.drawImage(base[0], 0, 0);
+    each4((a, b) => {
+      const odd = (a + b) / CELL % 2;
+      if (st.motif) { if (!(other && odd)) motifAt(x, st.mix ? st.mix[(b * 2 + a) / CELL] : st, a + CELL / 2, b + CELL / 2, size, g.tilt ? (b ? -0.24 : 0.24) : 0); } else if (!st.two) x.drawImage(base[odd], a, b);
+    });
+    if (g.lines) {
+      x.save(); x.globalCompositeOperation = 'destination-over'; x.globalAlpha = 0.6;
+      each4((a, b) => { x.fillRect(a, b, CELL, 1.5); x.fillRect(a, b + CELL - 1.5, CELL, 1.5); x.fillRect(a, b, 1.5, CELL); x.fillRect(a + CELL - 1.5, b, 1.5, CELL); });
+      x.restore();
+    }
+    if (painted) {
+      x.globalCompositeOperation = 'source-atop';
+      // on every other cell the two colors go by row, or only one of them would be seen
+      each4((a, b) => {
+        const i = a / CELL, j = b / CELL;
+        x.fillStyle = g.coloring === 'pastel' ? PASTELS[j * 2 + i] : (other ? j : (i + j) % 2) ? g.color2 || '#ff9dc0' : g.color || '#ffffff';
+        x.fillRect(a, b, CELL, CELL);
+      });
+    }
+    return { cells: [c, c], two: true, baked: painted };
   };
   const tinted = (src, color) => {
     const c = newCanvas(src.width, src.height);
@@ -264,11 +378,12 @@
       const g = board.grid, st = styleById(g.style);
       if (st.id === 'default' || (st.id === 'custom' && !g.custom)) return null;
       const c = newCanvas(CELL * 2), x = c.getContext('2d');
-      const [a, b] = st.id === 'custom' ? Array(2).fill(await imageFrom(g.custom)) : styleCells(st);
-      if (st.two) x.drawImage(a, 0, 0);
+      const own = st.id === 'custom' ? null : styledCells(st, g);
+      const [a, b] = own ? own.cells : Array(2).fill(await imageFrom(g.custom));
+      if (own && own.two) x.drawImage(a, 0, 0);
       else if (st.id === 'custom' && g.customSheet) x.drawImage(a, 2, 2, CELL * 2, CELL * 2, 0, 0, CELL * 2, CELL * 2);
       else [[0, 0, a], [1, 0, b], [0, 1, b], [1, 1, a]].forEach(([i, j, cell]) => x.drawImage(cell, i * CELL, j * CELL, CELL, CELL));
-      return st.id === 'custom' ? c : tinted(c, g.color || color || '#ffffff');
+      return !own || own.baked ? c : tinted(c, g.color || color || '#ffffff');
     },
     color: () => board.grid.color,
     background: () => board.bgColor
@@ -280,7 +395,7 @@
     x.fillStyle = '#0d1017';
     x.fillRect(0, 0, cv.width, cv.height);
     const color = board.grid.color || '#ffffff';
-    let a, b;
+    let a, b, two = false;
     if (st.id === 'custom') {
       if (!board.grid.custom) return;
       const img = await imageFrom(board.grid.custom).catch(() => null);
@@ -291,13 +406,18 @@
       }
       a = b = img;
     } else {
-      [a, b] = styleCells(st.id === 'default' ? styleById('lines') : st);
-      a = tinted(a, color);
-      b = b === a ? a : tinted(b, color);
+      const own = st.id === 'default' ? { cells: styleCells(styleById('lines')) } : styledCells(st, board.grid);
+      [a, b] = own.cells;
+      two = !!own.two;
+      if (!own.baked) {
+        const same = b === a;
+        a = tinted(a, color);
+        b = same ? a : tinted(b, color);
+      }
     }
     x.globalAlpha = st.id === 'custom' ? 1 : 0.75;
     for (let j = 0; j < 3; j++) for (let i = 0; i < 6; i++) {
-      if (a.width === CELL * 2 && st.two) x.drawImage(a, i % 2 * CELL, j % 2 * CELL, CELL, CELL, i * S, j * S, S, S);
+      if (two) x.drawImage(a, i % 2 * CELL, j % 2 * CELL, CELL, CELL, i * S, j * S, S, S);
       else x.drawImage((i + j) % 2 ? b : a, i * S, j * S, S, S);
     }
     x.globalAlpha = 1;
@@ -305,7 +425,9 @@
 
   const gridRow = $('gridStyles');
   function renderGridStyles() {
-    gridRow.innerHTML = '';
+    gridRow.innerHTML = $('gridCute').innerHTML = '';
+    $('gridMore').hidden = !styleById(board.grid.style).draw && !styleById(board.grid.style).motif;
+    $('gridMotifOnly').hidden = !styleById(board.grid.style).motif;
     for (const st of GRID_STYLES) {
       if (st.id === 'custom' && !board.grid.custom) continue;
       const b = document.createElement('button');
@@ -317,11 +439,11 @@
       const nm = document.createElement('b');
       nm.textContent = st.name;
       const sub = document.createElement('small');
-      sub.textContent = st.id === 'custom' && board.grid.customSheet ? 'uploaded sheet' : st.sub;
-      txt.append(nm, sub);
+      sub.textContent = st.id === 'custom' && board.grid.customSheet ? 'uploaded sheet' : st.sub || '';
+      txt.append(nm, ...(sub.textContent ? [sub] : []));
       b.append(cv, txt);
       b.addEventListener('click', () => setGridStyle(st.id));
-      gridRow.appendChild(b);
+      (st.cute ? $('gridCute') : gridRow).appendChild(b);
       drawGridPreview(cv, st);
     }
   }
@@ -346,18 +468,49 @@
     if (cur) $('gridCustom').value = cur;
   }
 
+  // The cell images sent to the game, for the style and options in use
+  function bakeGrid() {
+    const g = board.grid, st = styleById(g.style);
+    g.cell = g.cell2 = null;
+    g.baked = false;
+    if (!st.draw && !st.motif) return;
+    const own = styledCells(st, g), [a, b] = own.cells;
+    g.cell = a.toDataURL('image/png');
+    g.cell2 = b === a ? null : b.toDataURL('image/png');
+    g.baked = own.baked;
+  }
+  function renderGridMore() {
+    const g = board.grid, pct = Math.round((g.size || 1) * 100);
+    $('gridSize').value = pct;
+    $('gridSizeOut').textContent = pct + '%';
+    $('gridEvery').value = g.every === 'other' ? 'other' : 'all';
+    $('gridTilt').checked = !!g.tilt;
+    $('gridLines').checked = !!g.lines;
+    $('gridColoring').value = ['two', 'pastel'].includes(g.coloring) ? g.coloring : 'one';
+    $('gridColor2').value = g.color2 || '#ff9dc0';
+    $('gridColor2Row').hidden = g.coloring !== 'two';
+  }
+  async function setGridMore(o) {
+    Object.assign(board.grid, o);
+    bakeGrid();
+    renderGridMore();
+    renderGridStyles();
+    await save('Grid style saved. Reload the TETR.IO tab.');
+  }
+  $('gridSize').addEventListener('input', () => { $('gridSizeOut').textContent = $('gridSize').value + '%'; });
+  $('gridSize').addEventListener('change', () => setGridMore({ size: Number($('gridSize').value) / 100 }));
+  $('gridEvery').addEventListener('change', () => setGridMore({ every: $('gridEvery').value }));
+  $('gridTilt').addEventListener('change', () => setGridMore({ tilt: $('gridTilt').checked }));
+  $('gridLines').addEventListener('change', () => setGridMore({ lines: $('gridLines').checked }));
+  $('gridColoring').addEventListener('change', () => setGridMore({ coloring: $('gridColoring').value }));
+  $('gridColor2').addEventListener('change', () => setGridMore({ color2: $('gridColor2').value }));
+
   async function setGridStyle(id) {
     const st = styleById(id);
     const g = board.grid;
     if (st.id === 'custom' && !g.custom) return;
     g.style = st.id;
-    if (st.draw) {
-      const [a, b] = styleCells(st);
-      g.cell = a.toDataURL('image/png');
-      g.cell2 = b === a ? null : b.toDataURL('image/png');
-    } else {
-      g.cell = g.cell2 = null;
-    }
+    bakeGrid();
     renderGridStyles();
     await save(st.id === 'default' ? 'The grid goes back to the game\'s own lines. Reload the TETR.IO tab.'
       : 'Grid style saved. Reload the TETR.IO tab.');
@@ -365,6 +518,7 @@
   async function setGridColor(hex) {
     const v = hex ? hex.toLowerCase() : null;
     board.grid.color = v === '#ffffff' ? null : v;
+    if (board.grid.baked) bakeGrid();
     renderGridColor();
     renderGridStyles();
     await save(board.grid.color ? 'Grid color saved. Reload the TETR.IO tab.' : 'The grid goes back to white. Reload the TETR.IO tab.');
@@ -409,6 +563,7 @@
 
   function render() {
     renderGridStyles();
+    renderGridMore();
     renderGridColor();
     const pct = Math.round((board.gridAlpha ?? 1) * 100);
     $('gridAlpha').value = pct;

@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.15.0
+
+**New**
+- *Live backgrounds* (Skin tab, off by default): 43 moving scenes that react to your match: damage you receive, attacks you
+  send, line clears, combos, all clears, a high stack and, if you like, every piece you drop. Each kind can be turned off;
+  strength, brightness, accent color and quality can be set. Six of them bring your own background picture to life.
+- 10 new skins drawn for the add-on, and 25 new community skins.
+- 30 cute grid patterns (hearts, paws, cats, bunnies, strawberries ...) with size, every other cell, thin lines, a tilt, two colors
+  or a pastel mix.
+- 10 ready wallpapers, under *Background*, and your own moving wallpaper: upload an MP4, WebM or GIF (up to 60 MB, no sound).
+- Two new ghost types: *Frame* (only the outline, in the piece's color) and *The skin's frame*, taken from the border of the
+  skin you use.
+
+**Performance**
+- The settings window opens faster: pictures are small and only loaded when you see them.
+- Only the scene you picked is loaded into the game, in the background.
+
 ## 1.14.2
 
 - Translation inside a match: texts with letters such as Ş or İ left their old versions on the graphics card each time they changed.

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "RA Kit for TETR.IO",
   "default_locale": "en",
-  "version": "1.14.2",
+  "version": "1.15.0",
   "description": "__MSG_extDesc__",
   "icons": {
     "16": "icon16.png",
@@ -24,7 +24,7 @@
   "content_scripts": [
     {
       "matches": ["https://tetr.io/*"],
-      "js": ["inject.js"],
+      "js": ["livebg.js", "scenes/akis.js", "scenes/bloklar.js", "scenes/boba.js", "scenes/buz.js", "scenes/cayir.js", "scenes/col.js", "scenes/dalga.js", "scenes/derin.js", "scenes/devreler.js", "scenes/fener.js", "scenes/firtina.js", "scenes/gezegen.js", "scenes/hiz.js", "scenes/karadelik.js", "scenes/kediler.js", "scenes/kilic.js", "scenes/koi.js", "scenes/kor.js", "scenes/kristal.js", "scenes/kutup.js", "scenes/mercan.js", "scenes/mochi.js", "scenes/murekkep.js", "scenes/neon.js", "scenes/orman.js", "scenes/plazma.js", "scenes/pofuduk.js", "scenes/reaktor.js", "scenes/resim-glitch.js", "scenes/resim-kor.js", "scenes/resim-nefes.js", "scenes/resim-sade.js", "scenes/resim-su.js", "scenes/resim-yagmur.js", "scenes/sakura.js", "scenes/sekerleme.js", "scenes/selale.js", "scenes/torii.js", "scenes/ufuk.js", "scenes/uykulu-ay.js", "scenes/uzay.js", "scenes/veri.js", "scenes/yanardag.js", "inject.js"],
       "run_at": "document_start",
       "world": "MAIN"
     },

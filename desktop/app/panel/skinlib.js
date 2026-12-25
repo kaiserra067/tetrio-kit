@@ -40,11 +40,12 @@ const SkinLib = (() => {
     });
   }
 
-  function canvas(w, h) {
+  // cpu: for many small drawings that are read right back; the first one on the graphics card costs 100+ ms
+  function canvas(w, h, cpu) {
     const c = document.createElement('canvas');
     c.width = w;
     c.height = h;
-    const ctx = c.getContext('2d');
+    const ctx = c.getContext('2d', { willReadFrequently: !!cpu });
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
     return [c, ctx];
@@ -163,7 +164,7 @@ const SkinLib = (() => {
   // Builds a flat-color block sheet (TETR.IO simple layout).
   // colors: 10 colors, order Z L O S I J T hold garbage dark-garbage.
   // edge: edge thickness (px) on a 256 sheet; 0 = no edge, fully flat.
-  function flatSheet(colors, edge = 0) {
+  function flatSheet(colors, edge = 0, onlyHd = false) {
     const build = (size) => {
       const k = size / 256;
       const stride = 48 * k, pad = 1 * k, cell = 46 * k, e = Math.round(edge * k);
@@ -186,7 +187,7 @@ const SkinLib = (() => {
       });
       return c.toDataURL('image/png');
     };
-    return { type: 'tetrio', hd: build(256), uhd: build(512) };
+    return { type: 'tetrio', hd: build(256), uhd: onlyHd ? null : build(512) };
   }
 
   // Single-color palette: the 7 pieces share one color; hold/garbage are darker shades of it (so garbage rows stand out)
@@ -260,6 +261,45 @@ const SkinLib = (() => {
     const n = parseInt(base.slice(1), 16), max = Math.max(n >> 16 & 255, n >> 8 & 255, n & 255);
     return a * Math.min(1, Math.max(0.3, (max - 40) / 150));
   };
+
+  // Helpers for the material styles below. They draw in block units (the 48 step), whatever the sheet size
+  const units = (ctx, x, y, k, draw) => { ctx.save(); ctx.translate(x, y); ctx.scale(k, k); draw(ctx); ctx.restore(); };
+  const rgbOf = (hex) => { const n = parseInt(hex.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
+  // Color between a and b (t: 0..1)
+  const mix = (a, b, t) => {
+    const p = rgbOf(a), q = rgbOf(b);
+    return '#' + p.map((v, i) => Math.round(v + (q[i] - v) * t).toString(16).padStart(2, '0')).join('');
+  };
+  // Hold and garbage colors: no gold, glow or paper white on them
+  const isGray = (hex) => { const c = rgbOf(hex); return Math.max(...c) - Math.min(...c) < 32; };
+  // Same color with the hue turned (degrees) and the lightness moved (-1..1)
+  const turned = (hex, deg, dl = 0) => {
+    const [r, g, b] = rgbOf(hex).map((v) => v / 255), max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+    const l = (max + min) / 2, s = d ? d / (1 - Math.abs(2 * l - 1)) : 0;
+    const h = !d ? 0 : max === r ? (g - b) / d : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return `hsl(${h * 60 + deg},${s * 100}%,${Math.max(0, Math.min(1, l + dl)) * 100}%)`;
+  };
+  // Repeatable random numbers 0..1: the same block comes out on every start and on both sheet sizes
+  const seeded = (n) => () => (n = (n * 16807) % 2147483647) / 2147483647;
+  const seedOf = (hex) => parseInt(hex.slice(1), 16) % 9973 + 7;
+  const path = (ctx, pts) => {
+    ctx.beginPath();
+    for (let i = 0; i < pts.length; i += 2) i ? ctx.lineTo(pts[i], pts[i + 1]) : ctx.moveTo(pts[i], pts[i + 1]);
+  };
+  const face = (ctx, color, pts) => { path(ctx, pts); ctx.closePath(); ctx.fillStyle = color; ctx.fill(); };
+  const line = (ctx, color, w, pts) => { path(ctx, pts); ctx.strokeStyle = color; ctx.lineWidth = w; ctx.stroke(); };
+  const disc = (ctx, color, x, y, r) => { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = color; ctx.fill(); };
+  const box = (ctx, color, x, y, w, h) => { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); };
+  const fade = (g, ...stops) => { stops.forEach((c, i) => g.addColorStop(i / (stops.length - 1), c)); return g; };
+  // Plates of cooled lava; the gaps between them are the cracks
+  const CRUST = [
+    [3, 3, 19.5, 3, 16.7, 9, 18.6, 13.7, 10.5, 16.4, 3, 12.8],
+    [26.6, 3, 45, 3, 45, 16.6, 37.8, 13.8, 34, 15.6, 24.8, 11.8],
+    [3, 19.5, 10, 22.2, 13, 21.4, 16.4, 27.8, 12, 32.6, 3, 30.6],
+    [18.4, 18.8, 24.6, 16.8, 33, 20.6, 30.2, 24, 31, 27.8, 24.6, 30.6, 21.6, 27],
+    [38.2, 20.8, 45, 23.6, 45, 45, 41, 45, 37.2, 35.8, 32.6, 31.8, 36.8, 27.4],
+    [3, 37, 13.4, 38, 20, 33.4, 25.6, 37, 31.2, 37, 34, 45, 3, 45]
+  ];
 
   // Draws one block at point (x, y) over an s×s area. k = s / 48.
   const CELL_STYLES = {
@@ -428,6 +468,234 @@ const SkinLib = (() => {
       ctx.fillStyle = tint(base, 0.32);
       roundRect(ctx, x + 9 * k, y + 9 * k, s - 18 * k, s - 18 * k, 4 * k);
       ctx.fill();
+    },
+    // Lava Crust: cooled black plates over molten color, brightest in the middle
+    lav(ctx, x, y, s, base, k) {
+      const gray = isGray(base), crust = mix(shade(base, 0.3), '#17100f', gray ? 0.2 : 0.45);
+      units(ctx, x, y, k, () => {
+        box(ctx, '#0b0808', 0, 0, 48, 48);
+        const hot = ctx.createRadialGradient(22, 23, 2, 24, 24, 31);
+        box(ctx, gray ? fade(hot, tint(base, 0.12), base, shade(base, 0.7)) : fade(hot, '#fffbe6', tint(base, 0.45), base, shade(base, 0.85)), 2, 2, 44, 44);
+        ctx.lineJoin = 'round';
+        for (const p of CRUST) {
+          path(ctx, p);
+          ctx.closePath();
+          ctx.strokeStyle = shade(base, 0.66);
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.fillStyle = crust;
+          ctx.fill();
+          line(ctx, rgba(tint(base, 0.4), 0.4), 1, p.slice(0, 6));
+        }
+      });
+    },
+    // Stained Glass: a small rose window, panes of slightly different color held by lead
+    vitray(ctx, x, y, s, base, k) {
+      const lead = '#14161b';
+      units(ctx, x, y, k, () => {
+        box(ctx, lead, 0, 0, 48, 48);
+        const pane = (deg, dl) => fade(ctx.createLinearGradient(4, 2, 42, 46), turned(base, deg, dl + 0.12), turned(base, deg, dl), turned(base, deg, dl - 0.1));
+        box(ctx, pane(-5, -0.14), 2.5, 2.5, 43, 43);
+        ctx.strokeStyle = lead;
+        ctx.lineWidth = 2.6;
+        [0, 1, 2, 3].forEach((n) => {
+          const a = n * Math.PI / 2, cx = 24 + Math.cos(a) * 11.5, cy = 24 + Math.sin(a) * 11.5;
+          ctx.beginPath();
+          ctx.arc(cx, cy, 10, 0, Math.PI * 2);
+          ctx.fillStyle = pane(n % 2 ? 5 : 0, n % 2 ? 0.06 : 0);
+          ctx.fill();
+          ctx.stroke();
+        });
+        path(ctx, [24, 14, 34, 24, 24, 34, 14, 24]);
+        ctx.closePath();
+        ctx.fillStyle = fade(ctx.createRadialGradient(23, 22, 1, 24, 24, 11), tint(base, shine(base, 0.85)), tint(base, shine(base, 0.4)));
+        ctx.fill();
+        ctx.stroke();
+        line(ctx, 'rgba(255,255,255,0.16)', 0.8, [1, 47, 1, 1, 47, 1]);
+      });
+    },
+    // Wood Inlay: dyed plank with grain, a pale star and a thin strip set into it
+    kakma(ctx, x, y, s, base, k) {
+      const gray = isGray(base), wood = gray ? base : mix(base, '#8f5a2c', 0.16), pale = gray ? tint(base, 0.22) : '#f3deb0';
+      units(ctx, x, y, k, () => {
+        box(ctx, shade(wood, 0.34), 0, 0, 48, 48);
+        box(ctx, fade(ctx.createLinearGradient(0, 2, 0, 46), tint(wood, 0.16), wood, shade(wood, 0.8)), 1.5, 1.5, 45, 45);
+        ctx.strokeStyle = shade(wood, 0.66);
+        for (let n = 0; n < 9; n++) {
+          const v = 3.5 + n * 5.1, bow = (n - 4) * 1.3;
+          ctx.lineWidth = n % 3 ? 0.9 : 1.6;
+          ctx.beginPath();
+          ctx.moveTo(1.5, v);
+          ctx.bezierCurveTo(14, v - 2 + bow, 30, v + 3 + bow, 46.5, v + 1);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = pale;
+        ctx.lineWidth = 1.6;
+        ctx.strokeRect(5.5, 5.5, 37, 37);
+        const star = [];
+        for (let n = 0; n < 8; n++) {
+          const r = n % 2 ? 5.2 : 14.5, a = n * Math.PI / 4 - Math.PI / 2;
+          star.push(24 + Math.cos(a) * r, 24 + Math.sin(a) * r);
+        }
+        face(ctx, shade(wood, 0.38), star.map((v, i) => v + (i % 2 ? 1.2 : 0.6)));
+        face(ctx, pale, star);
+        for (let n = 0; n < 8; n += 2) face(ctx, shade(pale, 0.74), [24, 24, star[n * 2], star[n * 2 + 1], star[n * 2 + 2], star[n * 2 + 3]]);
+      });
+    },
+    // Origami: a folded paper pinwheel, colored front and pale back of the sheet
+    origami(ctx, x, y, s, base, k) {
+      const gray = isGray(base), back = mix(base, gray ? '#a4a6ac' : '#fffaf0', gray ? 0.3 : 0.58);
+      units(ctx, x, y, k, () => {
+        box(ctx, shade(base, 0.24), 0, 0, 48, 48);
+        const mid = [24, 2, 46, 24, 24, 46, 2, 24], corner = [46, 2, 46, 46, 2, 46, 2, 2], tone = [1, 0.8, 0.66, 0.9];
+        for (let n = 0; n < 4; n++) {
+          const mx = mid[n * 2], my = mid[n * 2 + 1], cx = corner[n * 2], cy = corner[n * 2 + 1], p = (n * 2 + 2) % 8;
+          face(ctx, shade(back, [1, 0.9, 0.78, 0.94][n]), [24, 24, cx, cy, mid[p], mid[p + 1]]);
+          // shadow of the raised flap on the pale paper
+          face(ctx, rgba(shade(base, 0.35), 0.4), [24, 24, cx, cy, cx + (mid[p] - cx) * 0.3, cy + (mid[p + 1] - cy) * 0.3]);
+          const g = ctx.createLinearGradient(mx, my, (24 + cx) / 2, (24 + cy) / 2);
+          face(ctx, fade(g, shade(base, tone[n] * 0.86), n ? shade(base, tone[n]) : tint(base, 0.14)), [24, 24, mx, my, cx, cy]);
+          line(ctx, rgba(tint(base, 0.7), gray ? 0.25 : 0.7), 0.8, [24, 24, cx, cy]);
+        }
+      });
+    },
+    // Circuit Board: colored board, gold lines and pads, a black chip with a lit window
+    devre(ctx, x, y, s, base, k) {
+      const gray = isGray(base), gold = gray ? tint(base, 0.3) : '#ffe3a0', dark = gray ? shade(base, 0.35) : '#12141a';
+      units(ctx, x, y, k, () => {
+        box(ctx, shade(base, 0.32), 0, 0, 48, 48);
+        box(ctx, fade(ctx.createLinearGradient(0, 0, 48, 48), tint(base, 0.08), shade(base, 0.8)), 1.5, 1.5, 45, 45);
+        for (let n = 0; n < 4; n++) {
+          ctx.save();
+          ctx.translate(24, 24);
+          ctx.rotate(n * Math.PI / 2);
+          line(ctx, gold, 1.7, [-5, -10, -5, -14, -9, -18, -17.5, -18]);
+          line(ctx, gold, 1.7, [5, -10, 5, -22.5]);
+          disc(ctx, gold, -17.5, -18, 3);
+          disc(ctx, shade(base, 0.35), -17.5, -18, 1.2);
+          ctx.restore();
+        }
+        box(ctx, dark, 13, 13, 22, 22);
+        box(ctx, gray ? shade(base, 0.6) : '#343842', 13, 13, 22, 1.6);
+        box(ctx, fade(ctx.createRadialGradient(24, 24, 1, 24, 24, 9), gray ? base : tint(base, 0.8), gray ? shade(base, 0.8) : tint(base, 0.1)), 18, 18, 12, 12);
+      });
+    },
+    // Galaxy: two spiral arms around a bright core, stars in deep space
+    galaksi(ctx, x, y, s, base, k) {
+      const gray = isGray(base), rnd = seeded(seedOf(base)), start = rnd() * Math.PI, space = mix(shade(base, 0.22), '#0a0820', gray ? 0.2 : 0.5);
+      units(ctx, x, y, k, () => {
+        box(ctx, '#05050c', 0, 0, 48, 48);
+        box(ctx, space, 1, 1, 46, 46);
+        box(ctx, fade(ctx.createRadialGradient(24, 24, 2, 24, 24, 30), base, rgba(base, 0.55), rgba(base, 0)), 1, 1, 46, 46);
+        ctx.lineCap = 'round';
+        for (let arm = 0; arm < 2; arm++) for (let part = 0; part < 4; part++) { // wide and soft near the core, thin at the tip
+          const pts = [];
+          for (let n = 0; n < 8; n++) {
+            const t = (part + n / 7) / 4, r = 3 + t * 18, a = start + arm * Math.PI + t * 3.6;
+            pts.push(24 + Math.cos(a) * r, 24 + Math.sin(a) * r * 0.88);
+          }
+          line(ctx, rgba(tint(base, 0.2), 0.45), 7.5 - part, pts);
+          line(ctx, tint(base, shine(base, 0.72 - part * 0.13)), 3.4 - part * 0.6, pts);
+        }
+        disc(ctx, fade(ctx.createRadialGradient(24, 24, 0, 24, 24, 8), gray ? tint(base, 0.4) : '#ffffff', rgba(tint(base, 0.6), 0)), 24, 24, 8);
+        for (let n = 0; n < 11; n++) disc(ctx, `rgba(255,255,255,${gray ? 0.3 : 0.9})`, 3 + rnd() * 42, 3 + rnd() * 42, n % 4 ? 0.7 : 1.2);
+      });
+    },
+    // Embroidery: slanted satin stitches on cloth, a pale running stitch around them
+    nakis(ctx, x, y, s, base, k) {
+      const gray = isGray(base), thread = [tint(base, shine(base, 0.26)), base, shade(base, 0.8)];
+      units(ctx, x, y, k, () => {
+        box(ctx, shade(base, 0.26), 0, 0, 48, 48);
+        box(ctx, shade(base, 0.52), 1.5, 1.5, 45, 45);
+        ctx.lineCap = 'round';
+        for (let n = 0; n < 11; n++) for (let half = 0; half < 2; half++) {
+          const v = 7.5 + n * 3.1, dir = half ? 1 : -1, end = 24 + dir * 14.5;
+          line(ctx, shade(base, 0.45), 3.2, [24 + dir * 1.2, v + 3.4, end, v - 1.6]);
+          line(ctx, thread[(n + half) % 3], 2.2, [24 + dir * 1.2, v + 2.8, end, v - 2.2]);
+        }
+        ctx.strokeStyle = gray ? tint(base, 0.25) : mix(base, '#fff6e0', 0.78);
+        ctx.lineWidth = 1.7;
+        ctx.setLineDash([4, 3.4]);
+        ctx.strokeRect(4.6, 4.6, 38.8, 38.8);
+      });
+    },
+    // Paper Lantern: round lantern with bamboo ribs, lit from inside
+    fener(ctx, x, y, s, base, k) {
+      const gray = isGray(base), wood = gray ? shade(base, 0.4) : '#2b1713';
+      units(ctx, x, y, k, () => {
+        box(ctx, shade(base, 0.24), 0, 0, 48, 48);
+        ctx.beginPath();
+        ctx.moveTo(12, 5);
+        ctx.bezierCurveTo(-2, 14, -2, 34, 12, 43);
+        ctx.lineTo(36, 43);
+        ctx.bezierCurveTo(50, 34, 50, 14, 36, 5);
+        ctx.closePath();
+        const g = ctx.createRadialGradient(24, 27, 2, 24, 25, 25);
+        ctx.fillStyle = gray ? fade(g, tint(base, 0.12), base, shade(base, 0.7)) : fade(g, '#fff6cf', mix(base, '#ffe9a8', 0.5), base, shade(base, 0.78));
+        ctx.fill();
+        ctx.strokeStyle = rgba(shade(base, 0.45), 0.75);
+        ctx.lineWidth = 1.3;
+        for (const [v, half] of [[11, 18.5], [17.5, 21.3], [24, 22.4], [30.5, 21.3], [37, 18.5]]) {
+          ctx.beginPath();
+          ctx.moveTo(24 - half, v);
+          ctx.quadraticCurveTo(24, v + 3.6, 24 + half, v);
+          ctx.stroke();
+        }
+        for (const v of [2.5, 41]) {
+          box(ctx, wood, 11, v, 26, 4.5);
+          box(ctx, gray ? base : '#f0c265', 11, v ? v + 1.6 : v, 26, 1.1);
+        }
+      });
+    },
+    // Holo Foil: crinkled foil that runs through the neighboring hues, with a silver edge
+    holo(ctx, x, y, s, base, k) {
+      const gray = isGray(base), turn = gray ? 0 : 9, up = gray ? 0.05 : 0.12;
+      units(ctx, x, y, k, () => {
+        box(ctx, shade(base, 0.3), 0, 0, 48, 48);
+        const g = fade(ctx.createLinearGradient(4, 0, 44, 48), turned(base, -turn, up), turned(base, 0, -0.06), turned(base, turn, up), turned(base, 0, 0),
+          turned(base, -turn, -0.08), turned(base, 0, up), turned(base, turn, -0.05));
+        box(ctx, g, 1.5, 1.5, 45, 45);
+        // facets of a diamond grid, each one catches the light differently
+        const rnd = seeded(41), cell = 11.25;
+        for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {
+          const a = 1.5 + i * cell, b = 1.5 + j * cell, m = cell / 2;
+          const lit = rnd() * (gray ? 0.16 : 0.5), dim = rnd() * 0.22;
+          face(ctx, `rgba(${(i + j) % 2 ? '215,245,255' : '255,225,245'},${lit})`, [a, b + m, a + m, b, a + m, b + cell]);
+          face(ctx, `rgba(10,5,40,${dim})`, [a + m, b, a + cell, b + m, a + m, b + cell]);
+        }
+        if (!gray) face(ctx, 'rgba(255,255,255,0.32)', [28, 1.5, 36, 1.5, 9, 46.5, 1.5, 46.5]);
+        ctx.strokeStyle = gray ? tint(base, 0.18) : mix(base, '#f4f7ff', 0.75);
+        ctx.lineWidth = 1.6;
+        ctx.strokeRect(2.3, 2.3, 43.4, 43.4);
+      });
+    },
+    // Ink Brush: one round brush stroke with a dry tail on rice paper
+    firca(ctx, x, y, s, base, k) {
+      const gray = isGray(base), paper = gray ? mix(base, '#8d8a84', 0.35) : '#f2e9d6', ink = gray ? shade(base, 0.5) : base, rnd = seeded(97);
+      units(ctx, x, y, k, () => {
+        box(ctx, gray ? shade(base, 0.35) : '#4d4538', 0, 0, 48, 48);
+        box(ctx, paper, 1.5, 1.5, 45, 45);
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 11.5;
+        ctx.beginPath();
+        ctx.arc(24, 25, 13, -1.25, 3);
+        ctx.stroke();
+        for (let n = 0; n < 9; n++) { // the hairs of the brush: a darker trace in the wet part, then a dry tail
+          const r = 7.9 + n * 1.28;
+          ctx.strokeStyle = ink;
+          ctx.lineWidth = n % 3 === 1 ? 0.7 : 1.35;
+          ctx.beginPath();
+          ctx.arc(24, 25, r, 2.9, 3.5 + rnd() * 1.1);
+          ctx.stroke();
+          if (n % 3 !== 1) continue;
+          ctx.strokeStyle = shade(ink, 0.76);
+          ctx.beginPath();
+          ctx.arc(24, 25, r, -1.1 + rnd() * 0.5, 2.6 + rnd());
+          ctx.stroke();
+        }
+        disc(ctx, ink, 8, 7.5, 1.7);
+        disc(ctx, ink, 12.5, 5, 0.9);
+      });
     }
   };
 
@@ -436,7 +704,7 @@ const SkinLib = (() => {
     const draw = CELL_STYLES[style];
     const build = (size) => {
       const k = size / 256, stride = 48 * k;
-      const [c, ctx] = canvas(size, size);
+      const [c, ctx] = canvas(size, size, true);
       colors.forEach((hex, i) => {
         const col = i % 5, row = Math.floor(i / 5);
         const x0 = col * stride, y0 = row * stride;
@@ -444,7 +712,7 @@ const SkinLib = (() => {
         // Edge extension first (right column / bottom row), then the actual block
         const w = col === 4 ? size - x0 : stride, h = row === 1 ? size - y0 : stride;
         if (w > stride || h > stride) {
-          const [t, tctx] = canvas(Math.round(stride), Math.round(stride));
+          const [t, tctx] = canvas(Math.round(stride), Math.round(stride), true);
           draw(tctx, 0, 0, stride, base, k);
           ctx.drawImage(t, x0, y0, w, h);
           ctx.clearRect(x0, y0, stride, stride);
@@ -458,7 +726,7 @@ const SkinLib = (() => {
       });
       return c.toDataURL('image/png');
     };
-    return onlyHd ? { type: 'tetrio', hd: build(256) } : { type: 'tetrio', hd: build(256), uhd: build(512) };
+    return onlyHd ? { type: 'tetrio', hd: build(256) } : { type: 'tetrio', hd: build(256), uhd: onlyHd ? null : build(512) };
   }
 
   // ---------------------------------------------------------------- garbage blocks

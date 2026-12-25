@@ -1,6 +1,6 @@
 # RA Kit for TETR.IO
 
-Custom skins, ghost styles, board colors, backgrounds, garbage blocks, music, sound effects and translated menus for
+Custom skins, ghost styles, board colors, live backgrounds, garbage blocks, music, sound effects and translated menus for
 [TETR.IO](https://tetr.io) — in your browser **and** in TETR.IO Desktop. (Formerly *TETR.IO Kit*.)
 
 Visual and audio changes only: the game's mechanics are not touched, and other players don't see your skin.
@@ -13,7 +13,9 @@ Languages: English · Türkçe · Deutsch · Русский · 中文 · 日本�
 
 <p>
   <img src="docs/screenshots/skin-tab.png" width="240" alt="Skin tab">
+  <img src="docs/screenshots/live-tab.png" width="240" alt="Live backgrounds">
   <img src="docs/screenshots/board-tab.png" width="240" alt="Board tab">
+  <img src="docs/screenshots/grid-tab.png" width="240" alt="Cute grid patterns">
   <img src="docs/screenshots/sounds-tab.png" width="240" alt="Sounds tab">
   <img src="docs/screenshots/game-tab.png" width="240" alt="Game tab">
 </p>
@@ -74,26 +76,38 @@ modified.
 ## What's inside
 
 **Skin**
-- 14 built-in skins drawn by the add-on: Default, Clean Pro, Flat Color, Mono (any color), Glass, Neon,
-  Pixel, Candy, Metal, Pastel, Arcade Gloss, 16-bit, Pixel Jelly, Color-blind friendly.
-- 19 community skins from openly licensed art (below).
+- 24 built-in skins drawn by the add-on: Default, Clean Pro, Flat Color, Mono (any color), Glass, Neon,
+  Pixel, Candy, Metal, Pastel, Arcade Gloss, 16-bit, Pixel Jelly, Color-blind friendly, Lava Crust,
+  Stained Glass, Wood Inlay, Origami, Circuit Board, Galaxy, Embroidery, Paper Lantern, Holo Foil, Ink Brush.
+- 44 community skins from openly licensed art (below).
 - Your own skin file: TETR.IO's square format, connected skins, or the old 12-block strip. Save several and
   switch between them.
-- Ghost: framed ghost in white or in the piece's color, the skin's own piece, or any single color; opacity is
+- Ghost: framed ghost in white or in the piece's color, only the outline, a frame taken from your skin, the skin's own
+  piece, or any single color; opacity is
   adjustable. Your own ghost files work with every skin and stay when you change it.
 - Garbage blocks: made from *your* skin in any color, TETR.IO black/gray/red, flat colors, or your own image.
 - Garbage color by height: fades from one color to another as garbage rises, e.g. black to red, or a full rainbow.
+
+**Backgrounds**
+- **Live backgrounds** (off by default): 43 moving scenes that react to your match: damage you receive, attacks you send, line
+  clears, combos, all clears and a high stack. Each reaction can be turned off; strength, brightness, accent color and quality
+  can be set. Six of them bring your own picture to life (water, rain, embers …).
+- Your own moving wallpaper: MP4, WebM or GIF, up to 60 MB, always without sound.
+- 10 ready wallpapers, or your own picture instead of the game's backgrounds.
+
+![Live background scenes](docs/screenshots/live-scenes.jpg)
+
+![Ready wallpapers](docs/screenshots/wallpapers.jpg)
 
 **Board**
 - Designs: the HOLD / NEXT panels, the board's frame, background and grid in one style: Neon, Sakura, Royal, Pixel, or your
   own colors and picture (or draw the whole panels from a template). They also replace the winter event's look.
 - Grid visibility, inverted colors (white board, black lines).
 - Grid style: the game's lines or a built-in look (lines, dots, crosses, boxes, checker, columns, carbon, diamonds,
-  rivets) in any color, or your own grid image (one cell repeated, or a 1024×1024 sheet in TETR.IO's layout).
+  rivets, and 30 cute patterns such as hearts, cats, bunnies and strawberries) in any color, two colors or a pastel mix, or your own grid image (one cell repeated, or a 1024×1024 sheet in TETR.IO's layout).
 - One-color board background, with colors picked from your current skin.
 - Black frame.
 - Placed pieces in one color, or looking exactly like garbage.
-- Your own background image instead of the game's.
 
 **Music**
 - Play your own music instead of the game's: a playlist (in order or shuffled, menus can keep the game's
@@ -133,7 +147,13 @@ modified.
 | ![Watercolor](docs/skins/watercolor.png)<br>Watercolor — TinyWorlds, CC0 | ![Marble](docs/skins/marble.png)<br>Marble — Kenney, CC0 | ![Stone Wall](docs/skins/stone-wall.png)<br>Stone Wall — Kenney, CC0 | ![Retro Console](docs/skins/retro-console.png)<br>Retro Console — devurandom, CC0 |
 | ![Cracked](docs/skins/cracked.png)<br>Cracked — Color Optimist, CC0 | ![Classic Shine](docs/skins/classic-shine.png)<br>Classic Shine — Color Optimist, CC0 | ![Symbols](docs/skins/symbols.png)<br>Symbols — Iwan Gabovitch, CC0 | ![Pixel Arcade](docs/skins/pixel-arcade.png)<br>Pixel Arcade — Buch, CC0 |
 | ![Pixel Ruby](docs/skins/pixel-ruby.png)<br>Pixel Ruby — Kutejnikov, CC0 | ![Pixel Plate](docs/skins/pixel-plate.png)<br>Pixel Plate — Kutejnikov, CC0 | ![Arcade Gem](docs/skins/arcade-gem.png)<br>Arcade Gem — R3tr0BoiDX, CC0 | ![Puzzle Panel](docs/skins/puzzle-panel.png)<br>Puzzle Panel — Haley Halcyon, CC0 |
-| ![Crystal](docs/skins/crystal.png)<br>Crystal — Matriax, CC0 | ![Gloss Button](docs/skins/gloss-button.png)<br>Gloss Button — Kenney, CC0 | ![Soft Fold](docs/skins/soft-fold.png)<br>Soft Fold — PunyGames, CC0 | |
+| ![Crystal](docs/skins/crystal.png)<br>Crystal — Matriax, CC0 | ![Gloss Button](docs/skins/gloss-button.png)<br>Gloss Button — Kenney, CC0 | ![Soft Fold](docs/skins/soft-fold.png)<br>Soft Fold — PunyGames, CC0 | ![Googly Eyes](docs/skins/googly-eyes.png)<br>Googly Eyes — GameArtForge, CC BY 3.0 |
+| ![Letter Tiles](docs/skins/letter-tiles.png)<br>Letter Tiles — Kenney, CC0 | ![Dice](docs/skins/dice.png)<br>Dice — JamesWhite, CC0 | ![Rune Stone](docs/skins/rune-stone.png)<br>Rune Stone — ztn, CC0 | ![Pebble Signs](docs/skins/pebble-signs.png)<br>Pebble Signs — Buch, CC0 |
+| ![Hazard Plate](docs/skins/hazard-plate.png)<br>Hazard Plate — qubodup, CC0 | ![Candy Swirl](docs/skins/candy-swirl.png)<br>Candy Swirl — pzUH, CC0 | ![Cut Gem](docs/skins/cut-gem.png)<br>Cut Gem — Sylly, CC0 | ![Painted Crate](docs/skins/painted-crate.png)<br>Painted Crate — Cpt_Flash, CC0 |
+| ![Truffle Box](docs/skins/truffle-box.png)<br>Truffle Box — Darkvinter, CC BY 4.0 | ![Temple Carving](docs/skins/temple-carving.png)<br>Temple Carving — etqws3, CC0 | ![Folk Tile](docs/skins/folk-tile.png)<br>Folk Tile — second, CC0 | ![Kaomoji](docs/skins/kaomoji.png)<br>Kaomoji — Epic Runes, CC0 |
+| ![Candy Cane](docs/skins/candy-cane.png)<br>Candy Cane — ambientCG, CC0 | ![Ice Block](docs/skins/ice-block.png)<br>Ice Block — ambientCG, CC0 | ![Snowflake Ornament](docs/skins/ornament.png)<br>Snowflake Ornament — ambientCG, CC0 | ![Agate](docs/skins/agate.png)<br>Agate — ambientCG, CC0 |
+| ![Terrazzo](docs/skins/terrazzo.png)<br>Terrazzo — ambientCG, CC0 | ![Peeling Paint](docs/skins/old-paint.png)<br>Peeling Paint — ambientCG, CC0 | ![Dark Marble](docs/skins/dark-marble.png)<br>Dark Marble — ambientCG, CC0 | ![Tufted Leather](docs/skins/tufted-leather.png)<br>Tufted Leather — ambientCG, CC0 |
+| ![Tread Plate](docs/skins/tread-plate.png)<br>Tread Plate — Rob Tuytel (Poly Haven), CC0 | ![Picnic Cloth](docs/skins/picnic.png)<br>Picnic Cloth — colormass, Rico Cilliers (Poly Haven), CC0 | ![Denim Patch](docs/skins/denim-patch.png)<br>Denim Patch — colormass, Rico Cilliers (Poly Haven), CC0 | ![Waffle Cotton](docs/skins/waffle-knit.png)<br>Waffle Cotton — colormass, Rico Cilliers (Poly Haven), CC0 |
 
 Sources and changes: [CREDITS.txt](extension/presets/skins/CREDITS.txt).
 
@@ -197,7 +217,9 @@ tools/, tests/  sync, checks and zip building — see CONTRIBUTING.md
 
 - Code: [MIT](LICENSE).
 - Community skins: Kenney, antony_morar, TinyWorlds, devurandom, Color Optimist, Iwan Gabovitch, Buch, Kutejnikov,
-  R3tr0BoiDX, Haley Halcyon, Matriax, PunyGames via OpenGameArt (CC0 / CC BY 4.0).
+  R3tr0BoiDX, Haley Halcyon, Matriax, PunyGames, GameArtForge, JamesWhite, ztn, qubodup, pzUH, Sylly, Cpt_Flash,
+  Darkvinter, etqws3, second and Epic Runes via OpenGameArt; ambientCG; Rob Tuytel, colormass and Rico Cilliers via
+  Poly Haven (CC0 / CC BY 3.0 / CC BY 4.0). Every skin: [CREDITS.txt](extension/presets/skins/CREDITS.txt).
 
 Unofficial fan project — not affiliated with or endorsed by TETR.IO or osk. "Tetris" is a trademark of
 The Tetris Company; this project has no connection to it.
@@ -209,6 +231,9 @@ The Tetris Company; this project has no connection to it.
 TETR.IO için özel skin, ghost, tahta renkleri, arka plan, garbage blokları, müzik, ses efektleri ve Türkçe menüler — hem
 tarayıcıda hem TETR.IO Desktop'ta. (Eski adı: *TETR.IO Kit*.) Sadece görüntü ve ses değişir; oyunun mekaniğine dokunulmaz, rakipler senin
 skin'ini görmez.
+
+**Canlı arka planlar:** Skin sekmesinde, maça tepki veren 43 hareketli sahne var (varsayılan kapalı). Kendi videonu ya da GIF'ini de
+yükleyebilirsin (MP4, WebM, GIF; en fazla 60 MB, sessiz).
 
 **İndir**
 - Tarayıcı (Brave / Chrome / Edge): [`tetrio-kit-extension.zip`](../../releases/latest/download/tetrio-kit-extension.zip)

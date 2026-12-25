@@ -3,7 +3,7 @@
 //   - browser extension, bridge.js: build(get) — get(keys) reads chrome.storage (returns a Promise)
 //   - TETR.IO Desktop, desktop/app/main.js: buildFrom(settings) — the whole exported settings file
 (() => {
-  const KEYS = ['master', 'skin', 'bg', 'board', 'sfx', 'game', 'ghostColor', 'ghostOurs', 'ghostAlpha', 'garbage', 'music', 'lang', 'theme'];
+  const KEYS = ['master', 'skin', 'bg', 'board', 'sfx', 'game', 'ghostColor', 'ghostOurs', 'ghostAlpha', 'garbage', 'music', 'lang', 'theme', 'live'];
 
   // Only images and sounds embedded in the settings (data: URLs) are sent to the game: a settings file made by
   // someone else can't make the page contact another server.
@@ -82,7 +82,8 @@
       cell = g.cell;
       cell2 = isImg(g.cell2) ? g.cell2 : null;
     }
-    const color = g.style !== 'custom' && HEX.test(g.color || '') && g.color.toLowerCase() !== '#ffffff' ? g.color : null;
+    // baked: its colors are painted into the cell already
+    const color = g.style !== 'custom' && !g.baked && HEX.test(g.color || '') && g.color.toLowerCase() !== '#ffffff' ? g.color : null;
     return cell || sheet || color ? { cell, cell2, sheet, color } : null;
   };
 
@@ -97,7 +98,7 @@
     ? { cell: t.cell, cell2: null, sheet: null, color: (b && b.grid && HEX.test(b.grid.color || '') && b.grid.color) || (HEX.test(t.color || '') ? t.color : null) } : null);
 
   // Another built-in grid without a color of its own takes the design's color
-  const inColorOf = (t, grid, g) => (grid && !grid.color && g.style !== 'custom' && pickTheme(t) && HEX.test(t.color || '') ? { ...grid, color: t.color } : grid);
+  const inColorOf = (t, grid, g) => (grid && !grid.color && !g.baked && g.style !== 'custom' && pickTheme(t) && HEX.test(t.color || '') ? { ...grid, color: t.color } : grid);
 
   const pickBoard = (board, theme) => {
     const design = themeGrid(board, theme);
@@ -114,6 +115,30 @@
       stack: b.stack && (b.stack.enabled || b.stack.asGarbage) ? b.stack : null
     };
     return out.grid || out.gridAlpha < 0.999 || out.invert || out.blackBorder || out.bgColor || out.stack ? out : null;
+  };
+
+  // Live background (livebg.js in the game): wins over the picture; that one is still sent, in case WebGL doesn't work
+  const LIVE_DEFAULT = { on: false, id: 'akis', react: true, reactIn: true, reactOut: true, reactClear: true, reactDanger: true, reactDrop: false, strength: 0.7, bright: 0.8, quality: 'normal', color: null };
+  // Scenes named "resim-…" draw the player's own picture (bg: also when the picture itself is turned off). Without a picture
+  // there is nothing to draw: no live background.
+  // The player's moving wallpaper (bg.video): only which file; inject.js asks for its bytes like for a song
+  const pickVideo = (v) => (v && typeof v.id === 'string' && /^video-[\w-]{1,58}$/.test(v.id) && /^(video\/(mp4|webm)|image\/gif)$/.test(v.type)
+    ? { video: { id: v.id, type: v.type } } : null);
+  const pickLive = (l, bg) => {
+    if (!l || l.on !== true) return null;
+    const id = typeof l.id === 'string' && /^[a-z-]{1,40}$/.test(l.id) ? l.id : LIVE_DEFAULT.id;
+    const own = id.startsWith('resim-');
+    if (own && !(bg && isImg(bg.url))) return null;
+    const num = (v, min, max, def) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : def);
+    return {
+      on: true, id,
+      react: l.react !== false, reactIn: l.reactIn !== false, reactOut: l.reactOut !== false,
+      reactClear: l.reactClear !== false, reactDanger: l.reactDanger !== false, reactDrop: l.reactDrop === true,
+      strength: num(l.strength, 0, 1, LIVE_DEFAULT.strength), bright: num(l.bright, 0.2, 1, LIVE_DEFAULT.bright),
+      quality: ['low', 'normal', 'high'].includes(l.quality) ? l.quality : LIVE_DEFAULT.quality,
+      color: HEX.test(l.color || '') ? l.color : null,
+      ...(own ? { image: bg.url, ...pickVideo(bg.video) } : null)
+    };
   };
 
   // Garbage blocks: tetrio-black/gray/red and skin (+ tone: 'black' | 'gray' | 'red' | '#rrggbb') are made in game from
@@ -149,11 +174,12 @@
   // Ghost type (ghostColor):
   //   'ours'    = our ghost, colorless      'piece' = our ghost, in the piece's color
   //   'tp-skin' = the piece of the skin you use, 50% transparent, in the piece's color
+  //   'frame'   = only an outline               'skin-frame' = only the border of the skin's piece (both in the piece's color)
   // The old tp-tetrio / tp-sade / tp-duz choices count as tp-skin.
   const normGhost = (g) => (typeof g === 'string' && g.startsWith('tp-') ? 'tp-skin' : g);
-  const OUR_GHOST = ['ours', 'piece', 'tp-skin'];
+  const OUR_GHOST = ['ours', 'piece', 'tp-skin', 'frame', 'skin-frame'];
 
-  // With these three types the ghost image is always our ghost (even with no skin selected)
+  // With these types the ghost image is always our ghost (even with no skin selected)
   const pickSkin = (skin, ghostColor, ghostOurs) => {
     const on = skin && skin.enabled !== false;
     const minos = on ? cleanSheet(skin.minos) : null;
@@ -165,21 +191,24 @@
 
   // s: all settings (KEYS + the sfxf_* keys in use)
   const buildFrom = (s) => {
-    const { master, skin, bg, board, sfx, game, ghostColor, ghostOurs, ghostAlpha, garbage, music, lang, theme } = s || {};
+    const { master, skin, bg, board, sfx, game, ghostColor, ghostOurs, ghostAlpha, garbage, music, lang, theme, live } = s || {};
     // master === false: add-on fully off, send no settings
     if (master === false) return { off: true };
     const gc = normGhost(ghostColor);
+    const scene = pickLive(live, bg);
     return {
       lang: typeof lang === 'string' ? lang : 'auto', // for the few texts the add-on itself shows in game
       skin: pickSkin(skin, gc, ghostOurs),
-      bg: bg && bg.enabled !== false && isImg(bg.url) ? { url: bg.url } : null,
+      // (a scene that draws the picture brings it along: megabytes, so not twice)
+      bg: !(scene && scene.image) && bg && bg.enabled !== false && isImg(bg.url) ? { url: bg.url } : null,
+      live: scene,
       board: pickBoard(board, theme),
       theme: pickTheme(theme),
       garbage: pickGarbage(garbage),
       garbageFade: pickFade(garbage),
       sfx: pickSfx(sfx, s),
       music: pickMusic(music),
-      ghostStyle: gc === 'piece' || gc === 'tp-skin'
+      ghostStyle: gc !== 'ours' && OUR_GHOST.includes(gc)
         ? { style: gc, alpha: typeof ghostAlpha === 'number' ? Math.min(1, Math.max(0.1, ghostAlpha)) : 0.5 } : null, // null = the game's own setting
       game: {
         skipEnd: !!(game && game.skipEnd),        // off by default (since 1.14)
@@ -224,7 +253,7 @@
   let known = new Map();
   const forget = () => { known = new Map(); };
 
-  const api = { build, buildFrom, sig, forget, fadeColors, FADE_DEFAULT, KEYS };
+  const api = { build, buildFrom, sig, forget, fadeColors, FADE_DEFAULT, LIVE_DEFAULT, KEYS };
   if (typeof module === 'object' && module && module.exports) module.exports = api; // desktop (Node require)
   else globalThis.TSkinPayload = api; // browser extension (content script)
 })();
