@@ -3,7 +3,7 @@ TSkinLive.add({
   id: 'dalga', name: 'Equaliser', group: 'Arcade', color: '#ff4fa3', warp: [1.4, 0.8, 0.8],
   desc: 'Rows of light bars move like music. Damage slams the outer bars up in red, attacks send a wave to the horizon and dropped pieces tap the front row.',
   glsl: `
-float roww(float z, vec4 e) { return env(e, .72) * exp(-sq((z - .9 - e.x * 3.2) / (.30 + .35 * e.y))); }
+float roww(float z, vec4 e) { return env(e, .72) * smoothstep(0., .35, e.x) * exp(-sq((z - .9 - e.x * 3.2) / (.30 + .35 * e.y))); }
 vec3 scene(vec2 p, vec2 q, float C) {
   float t = uT, w = t + uW, li = min(uL.x, 1.2), heat = uL.z, F = .50, up = q.y > 0. ? 0. : 1., y = abs(q.y + .012 * sin(t * .1));
   vec3 cool = vec3(.10, .72, 1.), hi = mix(uAc, vec3(1., .85, .6), heat * .4);
@@ -17,10 +17,10 @@ vec3 scene(vec2 p, vec2 q, float C) {
     float n = vn(vec2(col * .42 + up * 30., fi * .55 - w * .55)), bt = .5 + .5 * sin(w * (1.3 + 1.7 * h1) + h1 * 40.);
     float hh = (.05 + side * (.16 + 1.0 * n * n + .16 * bt)) * (.72 + heat * .45);
     float bass = smoothstep(1.05, 1.45, ac) * li, ride = (roww(z, uO0) + roww(z, uO1)) * smoothstep(.25, .7, ac) * mix(.16, 1., smoothstep(1., 2.1, z)), mid = uX.x * exp(-sq((ac - .75) * 5.)), tap = uX.z * exp(-fi * 1.1) * (.5 + .5 * side);
-    hh += bass * (.30 + .30 * h1) * (.8 + .2 * bt) + ride * (.25 + .14 * h1) + mid * .30 + tap * .18 + uX.w * side * (.32 + .32 * sin(fi * .8 - t * 3. + ac * 4.));
+    hh += bass * (.30 + .30 * h1) * (.8 + .2 * bt) + ride * (.25 + .14 * h1) + mid * .30 + tap * .18 + uX.w * side * (.15 + .15 * sin(fi * .8 - t * 3. + ac * 4.));
     hh = min(hh * mn, .93);
     float yf = F / z, yt = F * (1. - hh) / z, ye = F * (1. - hh) / zb; if (y < ye) continue;
-    vec3 cc = mix(cool, hi, smoothstep(.10, .75, hh)); cc = mix(cc, mix(cool, vec3(.75, 1., 1.), .45), min(ride * 1.5, .90)); cc = mix(cc, RED * 1.1, min(bass * 1.3 + uX.y * .7 * smoothstep(.9, 1.4, ac), .92)); cc = mix(cc, vec3(.6, 1., .9), min(mid + tap, .7)); cc *= 1. + uX.w * .9;
+    vec3 cc = mix(cool, hi, smoothstep(.10, .75, hh)); cc = mix(cc, mix(cool, vec3(.75, 1., 1.), .45), min(ride * 1.5, .90)); cc = mix(cc, RED * 1.1, min(bass * 1.3 + uX.y * .7 * smoothstep(.9, 1.4, ac), .92)); cc = mix(cc, vec3(.6, 1., .9), min(mid + tap, .7)); cc *= 1. + uX.w * .3;
     float fog = exp(-(z - .9) * .42), e = min(f, 1. - f); vec3 s;
     if (y > yt) {
       if (e < .06) continue; // the gap between two bars

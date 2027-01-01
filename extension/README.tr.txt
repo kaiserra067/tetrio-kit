@@ -62,21 +62,31 @@ Kullanım
 - Kendi ghost'un: tek başına yüklenen ghost dosyası "Ghost'ların"a eklenir ve her skin'le çalışır. Seçtiğin ghost
   skin değiştirince de kalır; ghost rengi ya da türü seçince bırakılır. Kendi ghost'uyla kaydedilmiş skin onu kullanır.
   Kare bir skin dosyası önizlemede yanlış görünüyorsa altındaki "Tür"ü değiştir (basit ya da bağlı).
-- Canlı arka planlar (Skin sekmesi, varsayılan kapalı): oyunun arka planları yerine 43 hareketli sahne. Kendi tahtana tepki verirler:
+- Canlı arka planlar (Skin sekmesi, varsayılan kapalı): oyunun arka planları yerine 52 hareketli sahne. Kendi tahtana tepki verirler:
   yediğin hasar, gönderdiğin saldırı, satır silme, kombo, all clear, yüksek yığın ve istersen bıraktığın her taş. Her
   tepki ayrı ayrı kapatılabilir; güç, parlaklık, vurgu rengi ve kalite ayarlanabilir. "Senin resmin" sahneleri "Arka plan"
   kartındaki resmi ya da videoyu kullanır. Önizlemenin altındaki düğmelerle tepkileri deneyebilirsin.
+- Göz yormayan: canlı arka planın altında "Daha yumuşak" veya "Çok sakin"; oyunun kendi efektleri için Oyun sekmesinde "Oyun efektleri".
 - Hareketli duvar kağıdı: "Arka plan" kartı > "+ Hareketli duvar kağıdı yükle". MP4, WebM ya da GIF, en fazla 60 MB, hep
   sessiz. "Canlı arka planlar"ı açar. Video oynatılamazsa ilk karesi gösterilir. Oyun yavaşlarsa daha küçük bir
   video kullan ya da kaliteyi "Düşük" yap.
-- Hazır duvar kağıtları: "Arka plan" kartı > "Hazır duvar kağıtları" altında 10 resim var.
+- Özel duvar kağıdı: "Arka plan" kartı > "+ Özel duvar kağıdı yükle". .rakbg dosyası, bir resmi ya da videoyu kendisi
+  için hazırlanmış efektlerle birlikte taşır. "Canlı arka planlar"ı açar ve bu bilgisayarda kalır.
+- Hazır duvar kağıtları: "Arka plan" kartı > "Hazır duvar kağıtları" altında üç grupta 40 resim var: Tatlı, Atmosfer
+  ve Savaş.
 - Arka plan: "Arka plan" kartında "Arka plan resmi seç" > bilgisayarından bir resim seç.
   Oyunun kendi arka planlarının (Quick Play katları dahil) yerine bu resim gösterilir.
   Yüklediğin her resim kartın altındaki listede kalır; tıklayınca seçilir, × ile (iki tık) silinir.
   "Özel arka plan açık" ile aç/kapat, "Kaldır" ile kapat (resim listede kalır). Resmin ne kadar belirgin olacağını
   TETR.IO'nun CONFIG'indeki "background visibility" ayarı belirler. Oyunda
   "use custom background image" açıksa oyun kendi linklerini kullanır, eklentininki devreye girmez.
+- Profiller sekmesi: "Şu anki ayarları kaydet" bütün düzenini bir isimle saklar; "Kullan" ona geçer, "Güncelle" şu anki
+  ayarlarını onun içine kaydeder. "Son geçişi geri al" önceki ayarlarını geri getirir. "Hazır profiller" bitmiş bir
+  görünüm kurar (skin, arka plan, tasarım, grid). Yalnızca seslere ait profiller Sesler sekmesinin en üstünde.
+  Şarkılar profillere kopyalanmaz. Profiller "Ayarları yedekle"ye dahildir; içe aktarınca seninkilere eklenir.
 - Tahta sekmesi:
+  * "Grid boyutu" oyundaki gridini küçültür veya büyütür (%50 - %150), yanında ön izlemesi var. Oyunun CONFIG'indeki
+    "board zoom" ayarının yerine geçer; %100 o ayara dokunmaz.
   * Grid: arkadaki dama kareleri kaydırıcıyla soldur (%0 = tamamen kaybolur). Dış çerçeve etkilenmez.
   * Grid stili: oyunun kendi çizgileri ya da hazır bir görünüm (çizgiler, noktalar, artılar, kutular, dama),
     istediğin renkte. Kendi grid'ini de yükleyebilirsin: her hücrede tekrarlanan tek bir kare resim ya da

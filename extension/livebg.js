@@ -7,8 +7,15 @@
 //     warp   how much each speeds up the scene's own motion (added to 1x)
 //     glsl   defines vec3 scene(vec2 p, vec2 q, float C)
 //     image  true: the scene draws the player's own picture, pic(p) (opts.image: data URL)
+//     own    true: a wallpaper file (.rakbg) can bring its own effects, opts.fx = { glsl, color, warp, layers }: its glsl takes
+//            the place of the scene's. layers: up to 3 more pictures the size of the first one, lay1(p) .. lay3(p), a vec4 with
+//            the color already multiplied by its alpha: c = c * (1. - L.a) + L.rgb
 // hit(kind, power): 'in' damage received, 'out' attack sent, 'clear' warmth of a combo, 'line' lines cleared,
 //   'all' all clear, 'drop' a piece dropped, 'danger' the stack is high (kept for a moment after each call)
+// chain(n, broke): the B2B count on the board. Every 5 add one step of tension (uS), broke: it was just lost. A scene shows it
+//   only if its glsl uses uS; `chained` says whether this one does.
+// Easy on the eyes: speed 0.2..1 (the scene's own motion), soft 0..1 (reactions rise slower, glare and red are held back),
+//   dim 0..1 (darker behind the board), sat 0..1 (colors)
 // opts.async: true compiles without blocking the page (150-400 ms the first time); frame() returns
 // false and draws nothing until the shader is ready. state(): 'wait', 'ready', 'failed' or 'lost'.
 // opts.timed: true measures cost(), how long the graphics card needs for one frame in ms (0 = not known).
@@ -29,6 +36,15 @@
     { id: 'pofuduk', group: 'Cute', name: 'Fluffy clouds', desc: 'Plump sleeping clouds drift through the dusk. Attacks puff them outward, damage makes them pout and blush, combos bring little hearts.', color: '#ffb3d9' },
     { id: 'sekerleme', group: 'Cute', name: 'Candy land', desc: 'Lollipops and gumdrop hills in the moonlight. Attacks spin the lollipops, damage rains red candies, combos sparkle.', color: '#ff9ad5' },
     { id: 'uykulu-ay', group: 'Cute', name: 'Sleepy moon', desc: 'A crescent moon naps in its nightcap among hanging stars. Attacks swing the stars, damage makes the moon grumpy and red.', color: '#ffe08a' },
+    { id: 'pandalar', group: 'Cute', name: 'Panda grove', desc: 'Round pandas munch bamboo in the moonlight. Attacks make them bounce and the grove sway, damage makes them duck and sulk, combos wake the fireflies.', color: '#a8e8a0' },
+    { id: 'ahtapotlar', group: 'Cute', name: 'Happy octopuses', desc: 'Smiling octopuses wave from the reef at night. Attacks make them stretch and send bubbles out, damage makes them blush red and pout, combos light the corals.', color: '#ffb0c8' },
+    { id: 'ordekler', group: 'Cute', name: 'Duck family', desc: 'A duck family paddles over a lake at dusk. Attacks make them flap and send ripples out, damage ruffles the water red, combos light the lanterns.', color: '#ffc58a' },
+    { id: 'sisli-vadi', group: 'Atmosphere', name: 'Misty valley', desc: 'Fog drifts between pine ridges before dawn, a lit cabin on the slope. Attacks part the fog with light, damage turns moon and mist red, combos bring the dawn.', color: '#ffb48a' },
+    { id: 'deniz-feneri', group: 'Atmosphere', name: 'Lighthouse dusk', desc: 'A lighthouse turns its slow beam over a dusk sea, a small boat rides the swell. Attacks brighten the beam and light the waves, damage brings a red storm.', color: '#ff9a62' },
+    { id: 'samanyolu-gol', group: 'Atmosphere', name: 'Milky lake', desc: 'The Milky Way arches over a mirror lake beside a glowing tent. Attacks send shooting stars outward, damage ripples the water red, combos wake an aurora.', color: '#8fb8ff' },
+    { id: 'kusatma', group: 'War', name: 'Castle siege', desc: 'A burning castle under siege at night. Attacks hurl fireballs across the sky, damage feeds the fires and rolls red smoke in, combos raise sparks.', color: '#ff9a4a' },
+    { id: 'ejder-atesi', group: 'War', name: 'Dragon fire', desc: 'Dragons beat their wings over a burning medieval city. Attacks make them breathe fire outward, damage brings red smoke and embers.', color: '#ff7a30' },
+    { id: 'cephe', group: 'War', name: 'Night front', desc: 'Searchlights sweep over a night front of tanks and barbed wire. Attacks send tracers outward, damage reddens the horizon with smoke, combos raise flares.', color: '#ffc070' },
     { id: 'firtina', group: 'Nature', name: 'Storm', desc: 'A heavy cloud deck over a dark sea. Every damage you take is a lightning strike.', color: '#5f8dff' },
     { id: 'kutup', group: 'Nature', name: 'Aurora', desc: 'Northern lights over a mountain lake. Damage brings red skies and meteors.', color: '#3dffa8' },
     { id: 'karadelik', group: 'Nature', name: 'Black hole', desc: 'A glowing disk bends around the board. Damage falls in, attacks flare out.', color: '#ff9440' },
@@ -60,6 +76,7 @@
     { id: 'resim-kor', group: 'Your picture', name: 'Burning picture', desc: 'Your own background picture with glowing edges, heat haze and embers. Damage burns inward from the sides, combos add embers, attacks send out a wave of heat.', color: '#ff7a2e' },
     { id: 'resim-nefes', group: 'Your picture', name: 'Breathing picture', desc: 'Your own background picture, slowly breathing in drifting light and dust. Attacks sweep light over it, damage glows red at the sides.', color: '#ffd9a8' },
     { id: 'resim-sade', group: 'Your picture', name: 'Just your picture', desc: 'Your picture or video as it is. Damage glows red at the sides, attacks send a soft light outward.', color: '#cfe0ff' },
+    { id: 'resim-ozel', group: 'Your picture', name: 'Special wallpaper', desc: 'The effects that came with your wallpaper file. Any other picture is shown as it is.', color: '#cfe0ff' },
     { id: 'resim-su', group: 'Your picture', name: 'Picture on water', desc: 'Your own background picture on calm water. Attacks send rings out from the board, damage hits the water at the sides.', color: '#9fd8ff' },
     { id: 'resim-yagmur', group: 'Your picture', name: 'Rain on glass', desc: 'Your own background picture behind a rainy window. Attacks wipe the glass from the centre outward, damage brings heavy red rain.', color: '#b9d4ff' }
   ];
@@ -70,9 +87,12 @@
 
   // Shared part. p: x -0.89..0.89 at 16:9, y 0 (top) .. 1 (bottom). q: the same around the screen centre.
   // uL: damage level, attack level, warmth. uI*/uO*: the last two waves in/out as (age, power, seed, side).
+  // uS: B2B tension, for scenes that want it: steps of 5 (0..6, eased), pulse of a new step 0..1, seconds since the chain broke,
+  //   how strong the break was 0..1 (0 = no break). CHAIN is defined where uS exists.
   // uX: lines cleared (short pulse), danger (stack is high), piece dropped (very short), all clear (long glow), each 0..1.
   const HEAD = `precision highp float;
-uniform vec2 uR; uniform float uT, uW, uB; uniform vec3 uAc, uL; uniform vec4 uI0, uI1, uO0, uO1, uX;
+uniform vec2 uR; uniform float uT, uW, uB; uniform vec3 uAc, uL; uniform vec4 uI0, uI1, uO0, uO1, uX, uS; uniform vec3 uE;
+#define CHAIN 1
 const vec3 RED = vec3(1., .10, .07);
 float h2(vec2 p) { vec3 q = fract(vec3(p.x, p.y, p.x) * .1031); vec3 r = q + dot(q, q.yzx + 33.33); return fract((r.x + r.y) * r.z); }
 float vn(vec2 p) { vec2 i = floor(p), f = fract(p), w = f * f * (3. - 2. * f); return mix(mix(h2(i), h2(i + vec2(1., 0.)), w.x), mix(h2(i + vec2(0., 1.)), h2(i + vec2(1., 1.)), w.x), w.y); }
@@ -92,6 +112,10 @@ float outw(float r) { return outw1(r, uO0) + outw1(r, uO1); }
   const PICTURE = `uniform sampler2D uP; uniform vec2 uPs;
 vec3 pic(vec2 p) { return texture2D(uP, clamp(vec2(p.x, p.y - .5) * uPs + .5, 0., 1.)).rgb; }
 `;
+  // The layers of a wallpaper file, in the same place as its picture
+  const LAYERS = [1, 2, 3].map((n) => `uniform sampler2D uY${n};
+vec4 lay${n}(vec2 p) { return texture2D(uY${n}, clamp(vec2(p.x, p.y - .5) * uPs + .5, 0., 1.)); }
+`).join('');
   // Every scene: vec3 scene(p, q, C). C is 0 behind the board and 1 at the sides.
   const TAIL = `
 void main() {
@@ -102,6 +126,11 @@ void main() {
   // small signs every scene gives: danger breathes red at the sides, lines and drops glow at the edge of the floor
   c += RED * (uX.y * (.07 + .05 * sin(uT * 2.2)) * smoothstep(.42, .9, abs(p.x)));
   c += uAc * ((uX.x * .10 + uX.z * .05 + uX.w * .16) * smoothstep(.55, 1.05, uv.y) * mix(.35, 1., C));
+  // easy on the eyes, uE: (soft, dim, less color), all 0 = the look as designed
+  float hi = max(c.r, max(c.g, c.b));
+  c.r -= uE.x * .55 * max(0., c.r - max(c.g, c.b) - .12);
+  c *= mix(1., .55 * (1. - exp(-hi / .55)) / max(hi, 1e-3), uE.x) * (1. - uE.y * .85 * (1. - C));
+  c = mix(c, vec3(dot(c, vec3(.3, .59, .11))), uE.z);
   c *= uB;
   gl_FragColor = vec4(clamp(c + (h2(gl_FragCoord.xy) - .5) / 255., 0., 1.), 1.);
 }`;
@@ -120,13 +149,15 @@ void main() {
   // Contexts dropped by destroy(): getContext gives the same lost one back, so it has to be restored.
   const dropped = typeof WeakMap === 'function' ? new WeakMap() : null;
 
-  const UNIFORMS = ['uR', 'uT', 'uW', 'uB', 'uAc', 'uL', 'uI0', 'uI1', 'uO0', 'uO1', 'uX', 'uP', 'uPs'];
+  const UNIFORMS = ['uR', 'uT', 'uW', 'uB', 'uAc', 'uL', 'uI0', 'uI1', 'uO0', 'uO1', 'uX', 'uS', 'uE', 'uP', 'uPs', 'uY1', 'uY2', 'uY3'];
   const CLOCK_WRAP = 10800; // seconds; keeps shader floats precise in long sessions
   const FADE = 3;           // seconds of dimming on each side of the wrap
 
   function create(canvas, id, opts) {
-    const info = LIST.find((e) => e.id === id), sc = SCENES[id];
+    let info = LIST.find((e) => e.id === id), sc = SCENES[id];
     if (!info || !sc || !canvas || !canvas.getContext) return null;
+    const fx = sc.own && opts && opts.fx && typeof opts.fx.glsl === 'string' ? opts.fx : null;
+    if (fx) { sc = { ...sc, glsl: fx.glsl, warp: fx.warp || sc.warp }; info = { ...info, color: fx.color || info.color }; }
     let gl = null;
     try {
       const attr = { alpha: false, powerPreference: 'high-performance', antialias: false, depth: false, stencil: false, preserveDrawingBuffer: false };
@@ -134,11 +165,11 @@ void main() {
     } catch (e) { /* no WebGL */ }
     if (!gl) return null;
 
-    const o = { react: true, reactIn: true, reactOut: true, reactClear: true, reactDanger: true, reactDrop: false, strength: 0.7, bright: 0.8 };
+    const o = { react: true, reactIn: true, reactOut: true, reactClear: true, reactDanger: true, reactDrop: false, strength: 0.7, bright: 0.8, speed: 1, soft: 0, dim: 0, sat: 1 };
     let color = rgb(info.color), warp = sc.warp || [1, 1, 1], u = null, prog = null, buf = null, ready = false, pending = null, broken = false, dead = false, vw = 0, vh = 0;
 
     // The values the graphics card already has: a uniform is only sent when it changed
-    const sent = new Float64Array(29);
+    const sent = new Float64Array(36);
     const put1 = (at, loc, x) => { if (sent[at] !== x) { sent[at] = x; gl.uniform1f(loc, x); } };
     const put3 = (at, loc, x, y, z) => {
       if (sent[at] === x && sent[at + 1] === y && sent[at + 2] === z) return;
@@ -172,7 +203,7 @@ void main() {
       // extensions have to be asked for again after a lost context
       par = opts && opts.async ? gl.getExtension('KHR_parallel_shader_compile') : null;
       const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
-      const vs = sh(gl.VERTEX_SHADER, VERT), fs = sh(gl.FRAGMENT_SHADER, HEAD + (sc.image ? PICTURE : '') + sc.glsl + TAIL);
+      const vs = sh(gl.VERTEX_SHADER, VERT), fs = sh(gl.FRAGMENT_SHADER, HEAD + (sc.image ? PICTURE : '') + (fx ? LAYERS : '') + sc.glsl + '\n' + TAIL);
       prog = gl.createProgram();
       gl.attachShader(prog, vs); gl.attachShader(prog, fs);
       gl.bindAttribLocation(prog, 0, 'a');
@@ -198,6 +229,7 @@ void main() {
       u = {};
       for (const n of UNIFORMS) u[n] = gl.getUniformLocation(prog, n);
       if (sc.image) { tex = gl.createTexture(); upload(); }
+      if (fx) for (let i = 0; i < 3; i++) { gl.uniform1i(u['uY' + (i + 1)], i + 1); layers[i].tex = gl.createTexture(); uploadLayer(i); }
       if (opts && opts.timed) timer = gl.getExtension('EXT_disjoint_timer_query');
       ready = true;
       return true;
@@ -238,7 +270,7 @@ void main() {
     function video(v) {
       if (dead || !sc.image || !v || !v.bytes || !v.bytes.byteLength || (film && film.from === v.bytes)) return;
       endFilm();
-      const f = film = { from: v.bytes, el: null, url: null, dec: null, fresh: false, seen: -1, w: 0, h: 0, small: null, timer: 0, retry: 0, called: performance.now(), next: 0, at: 0, busy: false };
+      const f = film = { from: v.bytes, el: null, url: null, dec: null, fresh: false, seen: -1, rate: 0, w: 0, h: 0, small: null, timer: 0, retry: 0, called: performance.now(), next: 0, at: 0, busy: false };
       try { if (v.type === 'image/gif') openGif(f, v); else openVideo(f, v); } catch (e) { noFilm(f, e); }
     }
     function openVideo(f, v) {
@@ -248,7 +280,14 @@ void main() {
       f.url = URL.createObjectURL(new Blob([v.bytes], { type: v.type }));
       el.onerror = () => noFilm(f, el.error);
       if (el.requestVideoFrameCallback) {
-        const next = () => { if (film !== f) return; f.fresh = true; el.requestVideoFrameCallback(next); };
+        const next = (_now, meta) => {
+          if (film !== f) return;
+          f.fresh = true;
+          const d = meta ? meta.mediaTime - f.seen : 0;
+          if (d > 0.004 && d < 0.2) f.rate = f.rate ? f.rate + (1 / d - f.rate) * 0.1 : 1 / d;
+          if (meta) f.seen = meta.mediaTime;
+          el.requestVideoFrameCallback(next);
+        };
         el.requestVideoFrameCallback(next);
       }
       el.src = f.url;
@@ -329,6 +368,34 @@ void main() {
       if (f.shown && ready && !gl.isContextLost()) { if (shot) aspect = shot.width / shot.height; upload(); }
     }
 
+    // A wallpaper file's layers: read once, sent to texture places 1 to 3. Clear until they are there.
+    const layers = [0, 1, 2].map(() => ({ tex: null, shot: null }));
+    function uploadLayer(i) {
+      const { tex, shot } = layers[i];
+      gl.activeTexture(gl.TEXTURE1 + i);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); // no dark edges around cut-out shapes
+      if (shot) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, shot);
+      else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+      gl.activeTexture(gl.TEXTURE0);
+    }
+    if (fx && Array.isArray(fx.layers)) fx.layers.slice(0, 3).forEach((url, i) => {
+      if (typeof url !== 'string' || !url.startsWith('data:image/')) return;
+      const img = new Image();
+      const got = () => {
+        if (dead || !img.naturalWidth) return;
+        const k = Math.min(1, 1600 / img.naturalWidth), c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        layers[i].shot = c;
+        if (ready && !gl.isContextLost()) uploadLayer(i);
+      };
+      img.src = url;
+      if (img.decode) img.decode().then(got, () => {}); else img.onload = got;
+    });
+
     const onLost = (e) => { if (!dead) e.preventDefault(); ready = false; };
     const onBack = () => { if (!dead) build(); };
     canvas.addEventListener('webglcontextlost', onLost, false);
@@ -355,6 +422,8 @@ void main() {
     let last = -1, clock = 40, phase = 0, count = 0;
     let lvIn = 0, lvOut = 0, heat = 0, toIn = 0, toOut = 0, toHeat = 0;
     let line = 0, danger = 0, drop = 0, all = 0, toLine = 0, toDrop = 0, toAll = 0, hold = 0;
+    let count5 = 0, tense = 0, step = 0, toStep = 0, snapAge = 99, snap = 0, snapTo = 0; // the B2B chain, see chain()
+    const chained = /\buS\b/.test(sc.glsl);
     // waves: age, power, seed, side, wanted power
     const wIn = [new Float32Array([99, 0, 0, 1, 0]), new Float32Array([99, 0, 0, 1, 0])];
     const wOut = [new Float32Array([99, 0, 0, 1, 0]), new Float32Array([99, 0, 0, 1, 0])];
@@ -372,7 +441,7 @@ void main() {
 
     function age(w, dt) {
       w[0] = Math.min(99, w[0] + dt);
-      w[1] += (w[4] - w[1]) * Math.min(1, dt * 14);
+      w[1] += (w[4] - w[1]) * Math.min(1, dt * 14 / (1 + 3 * o.soft));
       if (w[0] > 6) { w[0] = 99; w[1] = w[4] = 0; } // over: from now on nothing changes
     }
 
@@ -390,6 +459,8 @@ void main() {
       if (n.video) video(n.video);
       o.strength = num(n.strength, 0, 1, o.strength);
       o.bright = num(n.bright, 0.2, 1, o.bright);
+      o.speed = num(n.speed, 0.2, 1, o.speed);
+      for (const k of ['soft', 'dim', 'sat']) o[k] = num(n[k], 0, 1, o[k]);
       if ('color' in n) color = rgb(n.color) || rgb(info.color);
       if (!o.react || !o.reactClear) toHeat = 0;
       if (!o.react || !o.reactDanger) hold = 0;
@@ -409,6 +480,14 @@ void main() {
       else if (kind === 'all') toAll = Math.min(1, p);
     }
 
+    function chain(n, broke) {
+      if (dead || !chained) return;
+      const on = o.react && o.strength > 0, now = on ? Math.min(6, Math.floor(num(n, 0, 1e6, 0) / 5)) : 0;
+      if (now > count5) toStep = 1;
+      if (broke && on && count5 > 0) { snapAge = 0; snap = 0; snapTo = Math.min(1, (0.4 + count5 * 0.15) * Math.min(1, o.strength / 0.7)); }
+      count5 = now;
+    }
+
     function frame(seconds) {
       if (dead) return false;
       if (pending && !gl.isContextLost() && gl.getProgramParameter(prog, par.COMPLETION_STATUS_KHR)) finish(pending[0], pending[1]);
@@ -417,15 +496,23 @@ void main() {
       const dt = last < 0 ? 0 : Math.min(0.1, Math.max(0, seconds - last));
       last = seconds;
       toIn = small(toIn * Math.exp(-dt / 1.0)); toOut = small(toOut * Math.exp(-dt / 0.75)); toHeat = small(toHeat * Math.exp(-dt / 11));
-      const fast = 1 - Math.exp(-dt / 0.06);
+      const fast = 1 - Math.exp(-dt / (0.06 + 0.2 * o.soft));
       lvIn = small(lvIn + (toIn - lvIn) * fast); lvOut = small(lvOut + (toOut - lvOut) * fast);
       heat = small(heat + (toHeat - heat) * (1 - Math.exp(-dt / 0.5)));
       toLine = small(toLine * Math.exp(-dt / 0.45)); toDrop = small(toDrop * Math.exp(-dt / 0.22)); toAll = small(toAll * Math.exp(-dt / 2.2)); hold = Math.max(0, hold - dt);
       line = small(line + (toLine - line) * fast); drop = small(drop + (toDrop - drop) * fast); all = small(all + (toAll - all) * (1 - Math.exp(-dt / 0.15)));
       danger = small(danger + ((hold > 0 ? Math.min(1, o.strength / 0.7) : 0) - danger) * (1 - Math.exp(-dt / 0.6)));
+      if (chained) {
+        if (!o.react || !(o.strength > 0)) count5 = 0;
+        // builds up in about a second; after a break it lets go fast, at the end of a game slowly
+        tense = small(tense + (count5 * Math.min(1, o.strength / 0.7) - tense) * (1 - Math.exp(-dt / (count5 > tense ? 0.45 : snapAge < 2 ? 0.16 : 0.9))));
+        toStep = small(toStep * Math.exp(-dt / 0.55)); step = small(step + (toStep - step) * fast);
+        snapAge = Math.min(99, snapAge + dt); snap += (snapTo - snap) * Math.min(1, dt * 16 / (1 + 3 * o.soft));
+        if (snapAge > 5) { snapAge = 99; snap = snapTo = 0; }
+      }
       age(wIn[0], dt); age(wIn[1], dt); age(wOut[0], dt); age(wOut[1], dt);
-      clock += dt;
-      phase += dt * (heat * warp[0] + lvOut * warp[1] + lvIn * warp[2]);
+      clock += dt * o.speed;
+      phase += dt * o.speed * (heat * warp[0] + lvOut * warp[1] + lvIn * warp[2]);
       // every few hours the clock starts over behind a slow, short dimming
       let dim = 1;
       if (clock > CLOCK_WRAP - FADE) dim = Math.max(0, (CLOCK_WRAP - clock) / FADE);
@@ -446,6 +533,8 @@ void main() {
       put4(17, u.uO0, c[0], c[1], c[2], c[3]);
       put4(21, u.uO1, d[0], d[1], d[2], d[3]);
       put4(25, u.uX, line, danger, drop, all);
+      put3(29, u.uE, o.soft, o.dim, 1 - o.sat);
+      if (chained) put4(32, u.uS, tense, step, snapAge, snap);
       if (film && !film.dead) filmFrame();
       if (sc.image && !sized) { const s = w / h; gl.uniform2f(u.uPs, aspect > s ? 1 / aspect : 1 / s, aspect > s ? 1 : aspect / s); sized = true; }
       const t = timer && frames % 10 === 0 && timed();
@@ -460,7 +549,7 @@ void main() {
       dead = true; ready = false;
       unhook();
       try {
-        gl.deleteBuffer(buf); if (tex) gl.deleteTexture(tex); gl.deleteProgram(prog);
+        gl.deleteBuffer(buf); if (tex) gl.deleteTexture(tex); for (const l of layers) if (l.tex) gl.deleteTexture(l.tex); gl.deleteProgram(prog);
         const ext = gl.getExtension('WEBGL_lose_context');
         if (ext) {
           // without preventDefault the browser never lets the context come back
@@ -473,9 +562,11 @@ void main() {
 
     const state = () => (dead || broken ? 'failed' : gl.isContextLost() ? 'lost' : ready ? 'ready' : 'wait');
     const cost = () => ms;
+    const rate = () => (film && film.rate) || 0;      // frames a second of the video, 0 = no video or not known
+    const waiting = () => !!(film && film.fresh);      // a new one is there, not drawn yet
 
     set(opts);
-    return { frame, hit, set, destroy, state, cost };
+    return { frame, hit, chain, chained, set, destroy, state, cost, rate, waiting };
   }
 
   function add(s) {

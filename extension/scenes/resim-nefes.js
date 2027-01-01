@@ -22,11 +22,11 @@ vec3 scene(vec2 p, vec2 q, float C) {
   c *= .80 + .08 * br + sh * .50 * (1. - .72 * lum);
   c += warm * sh * (.045 + .06 * lum);
   // the light sweep of an attack
-  c = c * (1. + O * .26 * (1. - .85 * lum)) + warm * O * (.05 + .04 * lum);
-  c *= 1. + uX.x * .18 + uX.w * .25;
+  c = c * (1. + O * .15 * (1. - .85 * lum)) + warm * O * (.05 + .04 * lum);
+  c *= 1. + uX.x * .05 + uX.w * .10;
   // damage: red from the sides
-  float side = smoothstep(.34, .92, abs(p.x) + .06 * sin(p.y * 5. + uT * .6)), red = clamp(uL.x * side * .85 + I * .65 + uX.y * side * .28, 0., .92);
-  c = mix(c, vec3(lum * .72 + .10, lum * .11, lum * .10), red) + RED * I * .16;
+  float side = smoothstep(.34, .92, abs(p.x) + .06 * sin(p.y * 5. + uT * .6)), red = clamp(uL.x * side * .60 + I * .22 + uX.y * side * .25, 0., .72);
+  c = mix(c, vec3(lum * .72 + .10, lum * .11, lum * .10), red) + RED * I * .06;
   c *= mix(.42, 1., C) * (1. - .30 * smoothstep(.55, 1.08, r));
   float more = uL.z * .25 + uX.w * .4 + uL.y * .15;
   vec3 d = dust(p, 24., 0., more) * .45 + dust(p, 13., 1., more) * .7 + dust(p + O * .02, 6., 2., more) * .55;

@@ -26,16 +26,16 @@ vec3 scene(vec2 p, vec2 q, float C) {
   // damage: a crack runs in from both sides and the halves move apart
   float jag = (vn(vec2(q.x * 9., 3.)) - .5) * .20 + (vn(vec2(q.x * 31., 8.)) - .5) * .06, cr = q.y - jag, open = min(li, 1.1) * .075 * smoothstep(.30, .75, abs(q.x)), dc = abs(cr) - open;
   vec2 g = q; g.y -= sign(cr) * open; g += vec2(sign(q.x) * li * .012, 0.);
-  float bl = uX.w; g *= 1. - bl * .30 * smoothstep(1.1, .2, r) + uL.y * .03;
+  float bl = uX.w; g *= 1. - bl * .10 * smoothstep(1.1, .2, r) + uL.y * .03;
   float turn = w * .030 + .05 * sin(t * .07);
   vec4 b = gem(g * .62, -turn * .8 + 1., 1.7, w, heat), a = gem(g, turn, .4, w, heat);
-  vec3 c = mix(b.rgb * .42, a.rgb, a.a * .85) * (.92 + heat * .25 + uL.y * .18 + bl * .5);
+  vec3 c = mix(b.rgb * .42, a.rgb, a.a * .85) * (.92 + heat * .25 + uL.y * .18 + bl * .16);
   // depth: the rim is brighter than the middle, with soft shafts between the mirrors
-  float an = abs(mod(atan(q.y, q.x) + turn, 1.0471976) - .5235988); c *= .45 + .75 * smoothstep(.30, .85, r); c += uAc * exp(-an * 7.) * .10 * smoothstep(.3, .9, r) * (1. + uX.x * 2.5);
+  float an = abs(mod(atan(q.y, q.x) + turn, 1.0471976) - .5235988); c *= .45 + .75 * smoothstep(.30, .85, r); c += uAc * exp(-an * 7.) * .10 * smoothstep(.3, .9, r) * (1. + uX.x * 1.2);
   vec3 lum = vec3(dot(c, vec3(.35, .45, .2)));
   c = mix(c, lum * vec3(1.6, .30, .28) + c * .15, min(li, 1.) * .72);
-  c += (mix(uAc, vec3(1.), .5) * .25 + a.rgb * .85) * wo * .60 + (RED * .12 + a.rgb * RED * .7) * wi;
-  c += (a.rgb * .8 + uAc * .12) * bl * (.5 + .5 * cos(an * 12.)) * smoothstep(.2, .6, r);
+  c += (mix(uAc, vec3(1.), .5) * .25 + a.rgb * .85) * wo * .45 + (RED * .12 + a.rgb * RED * .7) * wi;
+  c += (a.rgb * .30 + uAc * .10) * bl * (.5 + .5 * cos(an * 12.)) * smoothstep(.2, .6, r);
   if (open > .0005) { c = mix(c, vec3(.03, .0, .004), smoothstep(.002, -.002, dc)); c += (RED * exp(-abs(dc) * 42.) * .75 + vec3(1., .55, .4) * exp(-abs(dc) * 330.) * .9) * smoothstep(0., .02, open); }
   return c * mix(.10, 1., C);
 }`

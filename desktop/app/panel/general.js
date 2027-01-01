@@ -1,6 +1,6 @@
 // Master switch (turn the add-on on/off) and the "Game" tab.
 // chrome.storage.local.master: false = add-on off (on if missing)
-// chrome.storage.local.game: { skipEnd, centerSelf, fpsCap, reloadGuard, log }
+// chrome.storage.local.game: { skipEnd, centerSelf, calmFx: 'off' | 'soft' | 'strong', fpsCap, reloadGuard, log }
 (() => {
   let game = { skipEnd: false };
   const saveGame = async () => { PanelSync.mine('game', game); await chrome.storage.local.set({ game }); };
@@ -29,18 +29,24 @@
   // For TETR.IO Desktop: save all settings as a file to Downloads (desktop/app/main.js reads it).
   // Music (the files and the song list) stays out of saved settings and backups; a list without its songs would be
   // useless in the other browser. The keys that only matter on this computer stay out too.
-  const SKIP_KEYS = new Set(['needsReload', 'loadedSig', 'music', 'importUndo', 'importUndoAt']);
-  const forExport = (all) => Object.fromEntries(Object.entries(all).filter(([k]) => !k.startsWith('musf_') && !SKIP_KEYS.has(k)));
+  // Profiles are added apart (profilesForExport): an import never removes one, so "undo" doesn't need them.
+  const SKIP_KEYS = new Set(['needsReload', 'loadedSig', 'music', 'importUndo', 'importUndoAt', 'profiles']);
+  const forExport = (all) => Object.fromEntries(Object.entries(all).filter(([k]) => !k.startsWith('musf_') && !k.startsWith('prof_') && !SKIP_KEYS.has(k)));
+  const profilesForExport = async () => {
+    const { profiles } = await chrome.storage.local.get('profiles');
+    const list = (profiles && profiles.list) || [];
+    return list.length ? { profiles: { list }, ...(await chrome.storage.local.get(list.map((p) => 'prof_' + p.id))) } : {};
+  };
 
-  // All settings except the music files and the "undo" copy: they can be hundreds of MB and nobody here needs them
+  // All settings except the music files, the profiles' contents and the "undo" copy: they can be hundreds of MB and nobody here needs them
   const readAll = async () => {
     const st = chrome.storage.local;
     if (!st.getKeys) return st.get(null); // older browsers; on desktop these two aren't among the settings anyway
-    return st.get((await st.getKeys()).filter((k) => !k.startsWith('musf_') && k !== 'importUndo'));
+    return st.get((await st.getKeys()).filter((k) => !k.startsWith('musf_') && !k.startsWith('prof_') && k !== 'importUndo'));
   };
 
   $('exportDesktop').addEventListener('click', async () => {
-    const data = forExport(await readAll());
+    const data = { ...forExport(await readAll()), ...(await profilesForExport()) };
     const file = {
       app: 'tetrio-skin',
       version: chrome.runtime.getManifest().version,
@@ -66,7 +72,7 @@
   };
 
   $('exportAll').addEventListener('click', async () => {
-    const data = forExport(await readAll());
+    const data = { ...forExport(await readAll()), ...(await profilesForExport()) };
     const text = JSON.stringify({ app: 'tetrio-skin', version: chrome.runtime.getManifest().version, savedAt: new Date().toISOString(), data });
     const name = `tetrio-kit-backup-${today()}.json`;
     if (window.tskinDesktop) {
@@ -112,6 +118,7 @@
         notes.push(window.tskinT('Not in this file, so removed here: {0} saved skins, {1} ghosts, {2} backgrounds, {3} sound settings.',
           String(gone.skins), String(gone.ghosts), String(gone.backgrounds), String(gone.sounds)));
       }
+      if (data.profiles) notes.push(window.tskinT('{0} profiles in this file are added to yours.', String(data.profiles.list.length)));
       $('importNotes').textContent = notes.join(' ');
       $('importNotes').hidden = !notes.length;
       const n = (k) => (Array.isArray(data[k]) ? data[k].length : 0);
@@ -130,10 +137,13 @@
   // (e.g. the disk is full), nothing is lost.
   const replaceSettings = async (data) => {
     // Your music isn't in backups: the music files and settings you have now stay. So do this computer's own things.
-    const keep = (k) => k.startsWith('musf_') || ['music', 'loadedSig', 'importUndo', 'importUndoAt'].includes(k) ||
+    // Profiles in the file are added to yours.
+    const keep = (k) => k.startsWith('musf_') || k.startsWith('prof_') || ['profiles', 'music', 'loadedSig', 'importUndo', 'importUndoAt'].includes(k) ||
       (k === 'lang' && !data.lang) || (k === 'desktop' && window.tskinDesktop);
     if (window.tskinDesktop) delete data.desktop;
     const now = await readAll();
+    TSkinClean.mergeProfiles(data, now.profiles);
+    if (data.profiles) data.profiles = { ...data.profiles, active: {} }; // what comes now is no profile's: nothing may be saved into one
     await chrome.storage.local.set({
       importUndo: { app: 'tetrio-skin', version: chrome.runtime.getManifest().version, savedAt: new Date().toISOString(), data: forExport(now) }
     });
@@ -307,9 +317,9 @@
     ['Skin', (o) => o.skin, (s) => s.img.skin], ['Ghost', (o) => o.ghost, (s) => (s.on.ghostStyle ? s.ghosts : s.img.ghost)],
     ['Garbage blocks', (o) => o.garbage, (s) => s.img.garbage], ['Garbage color by height', (o) => o.fade, (s) => s.fade], ['Background', (o) => o.bg && !o.live, (s) => s.img.bg], ['Live background', (o) => o.live, (s) => s.img.bg],
     ['Board', (o) => o.board, (s) => s.img.board], ['Design', (o) => o.theme, (s) => s.img.theme], ['Placed pieces', (o) => o.stack, (s) => s.stackRecolored],
-    ['Custom sounds', (o) => o.sfx, (s) => s.soundsReplaced + s.soundsMuted], ['Custom music', (o) => o.music, (s) => s.musicReplaced],
+    ['Board size', (o) => o.zoom, (s) => s.zoomed], ['Custom sounds', (o) => o.sfx, (s) => s.soundsReplaced + s.soundsMuted], ['Custom music', (o) => o.music, (s) => s.musicReplaced],
     ['Skip end-of-game banners', (o) => o.skipEnd, (s) => s.endSkips], ['My board always in the center', (o) => o.centerSelf, (s) => s.layouts],
-    ['FPS limit', (o) => o.fpsCap, (s) => s.fpsCapped]
+    ['Game effects', (o) => o.calmFx, (s) => s.calmed], ['FPS limit', (o) => o.fpsCap, (s) => s.fpsCapped]
   ];
   const showStats = async () => {
     const box = $('statsList');
@@ -383,6 +393,12 @@
       : 'The multiplayer screen goes back to the game\'s own layout.', 'ok');
   });
 
+  $('calmFx').addEventListener('change', async () => {
+    game.calmFx = $('calmFx').value;
+    await saveGame();
+    setMsg(game.calmFx === 'off' ? 'The game\'s effects are back to your own settings.' : 'The game\'s effects will be calmer.', 'ok');
+  });
+
   // Log: off by default. On: console messages in game; on desktop also log.txt
   $('logOn').addEventListener('change', async () => {
     game.log = $('logOn').checked;
@@ -424,6 +440,7 @@
     $('skipEnd').checked = !!game.skipEnd; // off by default
     $('reloadGuard').checked = game.reloadGuard !== false; // on by default
     $('centerSelf').checked = !!game.centerSelf;
+    $('calmFx').value = game.calmFx === 'soft' || game.calmFx === 'strong' ? game.calmFx : 'off';
     $('logOn').checked = !!game.log; // off by default
     renderFps();
   }

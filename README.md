@@ -12,12 +12,13 @@ Languages: English · Türkçe · Deutsch · Русский · 中文 · 日本�
 > panel, reload the game and check whether the problem is still there. If it's gone, report it [here](../../issues).
 
 <p>
-  <img src="docs/screenshots/skin-tab.png" width="240" alt="Skin tab">
-  <img src="docs/screenshots/live-tab.png" width="240" alt="Live backgrounds">
+  <img src="docs/screenshots/skin-tab.png" width="240" alt="Skin tab with favorites">
+  <img src="docs/screenshots/live-tab.png" width="240" alt="Wallpapers and live backgrounds">
   <img src="docs/screenshots/board-tab.png" width="240" alt="Board tab">
   <img src="docs/screenshots/grid-tab.png" width="240" alt="Cute grid patterns">
   <img src="docs/screenshots/sounds-tab.png" width="240" alt="Sounds tab">
   <img src="docs/screenshots/game-tab.png" width="240" alt="Game tab">
+  <img src="docs/screenshots/profiles-tab.png" width="240" alt="Profiles tab">
 </p>
 
 ## Download
@@ -75,31 +76,44 @@ modified.
 
 ## What's inside
 
-**Skin**
+**Skin** (the tab has three parts: *Skin*, *Garbage* and *Wallpaper*)
 - 24 built-in skins drawn by the add-on: Default, Clean Pro, Flat Color, Mono (any color), Glass, Neon,
   Pixel, Candy, Metal, Pastel, Arcade Gloss, 16-bit, Pixel Jelly, Color-blind friendly, Lava Crust,
   Stained Glass, Wood Inlay, Origami, Circuit Board, Galaxy, Embroidery, Paper Lantern, Holo Foil, Ink Brush.
 - 44 community skins from openly licensed art (below).
 - Your own skin file: TETR.IO's square format, connected skins, or the old 12-block strip. Save several and
   switch between them.
+- Favorites: star a skin or a wallpaper, your own uploads too, and it is shown at the top.
 - Ghost: framed ghost in white or in the piece's color, only the outline, a frame taken from your skin, the skin's own
   piece, or any single color; opacity is
   adjustable. Your own ghost files work with every skin and stay when you change it.
 - Garbage blocks: made from *your* skin in any color, TETR.IO black/gray/red, flat colors, or your own image.
 - Garbage color by height: fades from one color to another as garbage rises, e.g. black to red, or a full rainbow.
 
-**Backgrounds**
-- **Live backgrounds** (off by default): 43 moving scenes that react to your match: damage you receive, attacks you send, line
+**Backgrounds** (Skin tab, *Wallpaper*)
+- **Live backgrounds** (off by default): 52 moving scenes that react to your match: damage you receive, attacks you send, line
   clears, combos, all clears and a high stack. Each reaction can be turned off; strength, brightness, accent color and quality
   can be set. Six of them bring your own picture to life (water, rain, embers …).
+- **Easy on the eyes:** one press makes a live background calmer (motion, flashes, brightness, color). *Game effects* in the Game
+  tab holds back the game's own shaking, glow, flashes and particles.
 - Your own moving wallpaper: MP4, WebM or GIF, up to 60 MB, always without sound.
-- 10 ready wallpapers, or your own picture instead of the game's backgrounds.
+- **Special wallpapers:** a `.rakbg` file holds one picture or video and effects made just for it. Load one in the Skin tab under
+  *Wallpaper*; it stays on your computer. Making one: see `tools/wallpaper.js`.
+- 40 ready wallpapers (20 sweet, 10 atmospheric, 10 about war) and 9 moving ones (part of the 52 scenes), or your own
+  picture instead of the game's backgrounds.
 
 ![Live background scenes](docs/screenshots/live-scenes.jpg)
 
 ![Ready wallpapers](docs/screenshots/wallpapers.jpg)
 
+**Profiles**
+- Save your whole setup under a name and switch with one click; the last switch can be undone.
+- A wallpaper you pick while a profile is in use is saved in that profile right away.
+- Separate profiles for sounds only, on the Sounds tab.
+- Three ready profiles: Sweet, Atmosphere, War.
+
 **Board**
+- Board size from 50% to 150%, with a live preview beside the slider.
 - Designs: the HOLD / NEXT panels, the board's frame, background and grid in one style: Neon, Sakura, Royal, Pixel, or your
   own colors and picture (or draw the whole panels from a template). They also replace the winter event's look.
 - Grid visibility, inverted colors (white board, black lines).
@@ -232,8 +246,13 @@ TETR.IO için özel skin, ghost, tahta renkleri, arka plan, garbage blokları, m
 tarayıcıda hem TETR.IO Desktop'ta. (Eski adı: *TETR.IO Kit*.) Sadece görüntü ve ses değişir; oyunun mekaniğine dokunulmaz, rakipler senin
 skin'ini görmez.
 
-**Canlı arka planlar:** Skin sekmesinde, maça tepki veren 43 hareketli sahne var (varsayılan kapalı). Kendi videonu ya da GIF'ini de
-yükleyebilirsin (MP4, WebM, GIF; en fazla 60 MB, sessiz).
+**Canlı arka planlar:** Skin sekmesinin *Duvar kağıdı* bölümünde, maça tepki veren 52 hareketli sahne var (varsayılan kapalı). Kendi videonu ya da GIF'ini de
+yükleyebilirsin (MP4, WebM, GIF; en fazla 60 MB, sessiz). Kendi efektleriyle hazırlanmış özel duvar kağıdı dosyaları (`.rakbg`) da yüklenebilir; bilgisayarında kalır.
+40 hazır duvar kağıdı ve bu sahnelerden 9 hareketli duvar kağıdı da var.
+
+**Profiller ve favoriler:** Bütün ayarlarını bir adla kaydedip tek tıkla değiştir; yalnızca sesler için ayrı profiller de var. Profil kullanırken
+seçtiğin duvar kağıdı o profile hemen kaydedilir. Yıldızladığın skin'ler ve duvar kağıtları en üstte durur. Grid boyutunu Tahta sekmesinden
+%50 ile %150 arasında ayarlayabilirsin.
 
 **İndir**
 - Tarayıcı (Brave / Chrome / Edge): [`tetrio-kit-extension.zip`](../../releases/latest/download/tetrio-kit-extension.zip)

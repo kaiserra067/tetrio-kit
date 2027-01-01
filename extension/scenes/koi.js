@@ -3,6 +3,7 @@ TSkinLive.add({
   id: 'koi', warp: [0.4,3.2,2.2],
   glsl: `
 vec2 drop(vec2 p, vec4 e, vec2 o, float sp, float n, inout float lit) {
+  if (e.y < .01 || e.x > 4.) return vec2(0.);
   vec2 v = p - o; float r = length(v), f = e.x * sp, k = e.y * smoothstep(0., .08, e.x) * exp(-e.x * 1.25);
   float a = exp(-sq((r - f * .72) / (.05 + f * .26))) * k * smoothstep(f + .05, f, r), s = sin((r - f) * n);
   lit += a * pow(max(s, 0.), 3.); return v / max(r, .02) * a * s * .022;
@@ -29,7 +30,7 @@ vec3 scene(vec2 p, vec2 q, float C) {
   d += drop(p, uO0, vec2(0., .5), 1.15, 44., lo) + drop(p, uO1, vec2(0., .5), 1.15, 44., lo);
   vec2 s = p + d; d += (vec2(vn(p * 6. + t * .25), vn(p * 6. + 9. - t * .22)) - .5) * .008; vec2 b = p + d;
   // floor and caustics
-  float n = fb(b * 2.6 + 3.), v1 = vn(b * 5.5 + vec2(t * .16, n * 2.)), v2 = vn(b * 5.5 * rot(1.1) + vec2(4. - t * .13, n * 2.));
+  float n = fb2(b * 2.6 + 3.), v1 = vn(b * 5.5 + vec2(t * .16, n * 2.)), v2 = vn(b * 5.5 * rot(1.1) + vec2(4. - t * .13, n * 2.));
   float ca = pow(1. - abs(v1 - v2), 9.);
   vec3 c = mix(vec3(.010, .058, .068), vec3(.030, .175, .165), n * .9 + .05) + vec3(.16, .52, .44) * ca * .30 * (.5 + n);
   float peb = fb2(b * 15.); c *= .66 + peb * .75;
@@ -40,8 +41,8 @@ vec3 scene(vec2 p, vec2 q, float C) {
     vec2 R = vec2(.17 + .05 * sd, .31 + .10 * fract(fi * .77)), o = vec2(side * (.66 + .05 * sin(fi * 3.)), .5 + .10 * sin(fi * 5.)) + R * vec2(cos(a), sin(a));
     if (i == 6) { o = vec2(1.15 * sin(w * .05 + 1.), .13 + .05 * sin(w * .11)); }
     vec2 vel = i == 6 ? vec2(cos(w * .05 + 1.), .1 * cos(w * .11)) : R * vec2(-sin(a), cos(a)) * dir; float an = atan(vel.y, vel.x), L = .088 + .030 * sd;
-    vec2 e = b - o; if (dot(e, e) > .040) continue;
-    vec4 sh = fish(b - vec2(.016, .026), o, an, L, sd, w * 5.5 + fi * 2.); c *= 1. - sh.a * .5;
+    vec2 e = b - o; float ee = dot(e, e); if (ee > .030) continue;
+    { vec2 z = rot(an) * (e - vec2(.016, .026)) / L; z.y += sin(z.x * 3.4 + w * 5.5 + fi * 2.) * .085 * clamp(.55 - z.x, 0., 2.); c *= 1. - .5 * smoothstep(1.15, .75, length(z * vec2(1., 4.4 + z.x * -1.2))); }
     vec4 f = fish(b, o, an, L, sd, w * 5.5 + fi * 2.); c = mix(c, f.rgb * vec3(.86, .95, .90) * (.80 + ca * .35 + heat * .15), f.a * .95);
   }
   // lily pads in the corners

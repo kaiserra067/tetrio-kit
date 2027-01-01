@@ -7,15 +7,15 @@ TSkinLive.add({
 vec3 lamps(vec2 p, float s, float fi, float sd, float thin, float soft) {
   float v = .055 + .012 * fi; vec2 g = vec2(abs(p.x) * s - uT * .012 - uW * .34, p.y * s + uT * v + uW * .10), id = floor(g); id.x += sd * 41.;
   float off = h2(vec2(id.x, fi + 3.)); g.y += off; id.y = floor(g.y); vec2 f = fract(g) - .5;
-  float h = h2(id + fi * 13.), k = h2(id + fi * 29. + 5.), on = smoothstep(thin, thin + .06, h); if (on <= 0.) return vec3(0.);
+  float h = h2(id + fi * 13.), on = smoothstep(thin, thin + .06, h); if (on <= 0.) return vec3(0.); float k = h2(id + fi * 29. + 5.);
   f -= vec2((k - .5) * .34 + .05 * sin(uT * .35 + h * 60.), (fract(k * 7.) - .5) * .22);
   f = rot(.10 * sin(uT * .5 + k * 40.) + (uL.y * .35 - uL.x * .30) * (.6 + .6 * k)) * f;
-  float z = .86 + .4 * k; f /= z;
+  float z = .86 + .4 * k, bx = max(abs(f.x), abs(f.y)); if (bx > .45) return vec3(0.); f /= z;
   float w = .105 - .16 * (f.y + .02) * step(0., f.y) * .5 - .045 * smoothstep(-.08, -.14, f.y), d = max(abs(f.x) - w, abs(f.y) - .135), e = soft + 1.5 * s / uR.y;
   float m = smoothstep(e, -e, d - .004), gl = length(f * vec2(1., .85));
   vec3 a = mix(vec3(1., .40, .12), vec3(1., .62, .26), fract(k * 3.3)); a = mix(a, uAc, .22); a = mix(a, vec3(1., .13, .06), min(.66, uL.x * .58 + uX.y * .4));
   float hot = exp(-sq((f.y - .10) / .11) - sq(f.x / .10)), rib = .90 + .10 * smoothstep(.10, .25, abs(fract(f.y * 22.) - .5));
-  float edge = smoothstep(.45, 0., max(abs(f.x), abs(f.y)) * z); // the glow ends before the cell does
+  float edge = smoothstep(.45, 0., bx); // the glow ends before the cell does
   vec3 c = a * m * (.38 + .55 * smoothstep(-.14, .14, f.y)) * rib + vec3(1., .80, .48) * m * hot * .55 - a * m * .25 * smoothstep(.012, .0, abs(f.y - .128));
   return (c + a * (.34 * exp(-gl * 9.) + .07) * edge * (1. - m)) * on * (.85 + .15 * sin(uT * (1.3 + k) + h * 50.));
 }
@@ -25,10 +25,12 @@ vec3 scene(vec2 p, vec2 q, float C) {
   float v = clamp(s.y / hz, 0., 1.);
   vec3 c = mix(vec3(.010, .010, .034), vec3(.075, .032, .085), v * v); c = mix(c, vec3(.17, .018, .035), min(.8, uL.x * .7) * v);
   c += vec3(.26, .09, .045) * exp(-(hz - s.y) * 8.) * (.55 + .5 * uL.z);
-  float cl = fb(vec2(s.x * 1.4 + uT * .008, s.y * 5.)); c += vec3(.075, .032, .070) * smoothstep(.45, .8, cl) * (1. - v * .5);
+  if (D <= 0.) {
+  float cl = fb2(vec2(s.x * 1.4 + uT * .008, s.y * 5.)); c += vec3(.075, .032, .070) * smoothstep(.45, .8, cl) * (1. - v * .5);
   { vec2 g = s * 38., id = floor(g); float h = h2(id); c += vec3(.8, .8, 1.) * step(.955, h) * smoothstep(.09, .0, length(fract(g) - .5)) * .45 * (1. - v) * (.7 + .3 * sin(uT + h * 900.)); }
+  }
   // steep river banks with a sleeping village
-  for (int i = 0; i < 2; i++) {
+  if (s.y > hz - .43 && ax > .03) for (int i = 0; i < 2; i++) {
     float fi = float(i), sh = smoothstep(.05 + .12 * fi, .95, abs(s.x + .03 - .06 * fi)), h = hz - .006 - sh * (.36 - .14 * fi) * (.62 + .6 * vn(vec2(s.x * (3. + fi * 2.) + fi * 7. + 2., 1.))) - .014 * sh * vn(vec2(s.x * 44., fi)), d = s.y - h;
     c = mix(c, mix(vec3(.040, .022, .058), vec3(.013, .008, .022), fi) + vec3(.15, .055, .03) * smoothstep(.0, .22, d) * (1. - fi * .55), smoothstep(-px, px, d));
     if (i == 1 && d > .012) { vec2 g = vec2(s.x * 40., s.y * 52.); g.y += h2(vec2(floor(g.x), 4.)); g.x += (h2(vec2(floor(g.y), 8.)) - .5); vec2 id = floor(g), f = abs(fract(g) - .5); float k = h2(id + 3.);

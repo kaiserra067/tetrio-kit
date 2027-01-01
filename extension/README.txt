@@ -64,20 +64,30 @@ Usage
 - Your own ghost: a ghost file uploaded on its own goes to "Your ghosts" and works with any skin. The one you pick
   stays when you change the skin, until you pick a ghost color or type; a saved skin with a ghost of its own uses that.
   If a square skin file looks wrong in the preview, change "Type" under it (simple or connected).
-- Live backgrounds (Skin tab, off by default): 43 moving scenes instead of the game's backgrounds. They react to your own board:
+- Live backgrounds (Skin tab, off by default): 52 moving scenes instead of the game's backgrounds. They react to your own board:
   damage you receive, attacks you send, line clears, combos, all clears, a high stack and, if you like, every piece
   you drop. Each kind can be turned off; strength, brightness, accent color and quality can be set. The "Your
   picture" scenes use the picture or video from the "Background" card. Try the reactions with the buttons below the preview.
+- Easy on the eyes: "Softer" or "Very calm" below the live background; "Game effects" in the Game tab for the game's own effects.
 - Moving wallpaper: "Background" card > "+ Upload moving wallpaper". MP4, WebM or GIF, up to 60 MB, always without
   sound. It turns "Live backgrounds" on. If a video can't be played, its first picture is shown. If the game gets
   slower, use a smaller video or set the quality to "Low".
-- Ready wallpapers: "Background" card > "Ready wallpapers" has 10 pictures.
+- Special wallpaper: "Background" card > "+ Load special wallpaper". A .rakbg file holds a picture or video together
+  with effects made just for it. It turns "Live backgrounds" on and stays on this computer.
+- Ready wallpapers: "Background" card > "Ready wallpapers" has 40 pictures in three groups: Sweet, Atmosphere
+  and War.
 - Background: in the "Background" card choose an image from your computer. It replaces the game's own
   backgrounds (Quick Play floors included). Every image you upload stays in the list below the card; click
   to select, × (two clicks) deletes. "Custom background on" turns it on/off, "Remove" turns it off (the image
   stays in the list). How strong it looks is set by "background visibility" in TETR.IO's CONFIG. If "use
   custom background image" is on in the game, the game uses its own links and the add-on's image is ignored.
+- Profiles tab: "Save current settings" keeps your whole setup under a name; "Use" switches to it, "Update" saves your
+  current settings into it. "Undo the last switch" brings back what you had before. "Ready profiles" set a finished look
+  (skin, background, design, grid). Profiles for sounds only are at the top of the Sounds tab. Songs aren't copied into
+  profiles. Profiles are part of "Back up settings"; importing a backup adds its profiles to yours.
 - Board tab:
+  * "Board size" makes your board smaller or larger (50% to 150%), with a preview beside it. It takes the place of
+    "board zoom" in the game's CONFIG; 100% leaves that setting alone.
   * Grid: fade the checkered squares with the slider (0% = gone). The outer frame isn't affected.
   * Grid style: the game's own lines, or a built-in look (lines, dots, crosses, boxes, checker), in any color.
     You can also upload your own grid: one square image repeated in every cell, or a 1024x1024 sheet in

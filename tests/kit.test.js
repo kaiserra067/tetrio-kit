@@ -1,9 +1,10 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
+const fs = require('fs');
 const path = require('path');
 const EXT = path.join(__dirname, '..', 'extension');
-const { clean, lost, newer } = require(path.join(EXT, 'clean.js'));
+const { clean, lost, newer, mergeProfiles } = require(path.join(EXT, 'clean.js'));
 const payload = require(path.join(EXT, 'payload.js'));
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
 
@@ -210,5 +211,89 @@ test('every ready wallpaper has both files and a translated name', () => {
   for (const [id, name] of list) {
     for (const f of [id, id + '-s']) assert.ok(fs.existsSync(path.join(EXT, 'presets/bg', f + '.webp')), f);
     assert.ok(texts.includes(`["${name}",`), name);
+  }
+});
+
+test('board size: only another size than 100% goes to the game, within its limits', () => {
+  const z = (zoom) => payload.buildFrom({ board: { zoom } }).boardZoom;
+  assert.deepEqual([z(1), z(undefined), z('2'), z(NaN), z(0.75), z(9), z(0.1)], [null, null, null, null, 0.75, 1.5, 0.5]);
+  assert.equal(payload.buildFrom({}).boardZoom, null);
+  assert.equal(clean({ board: { zoom: 5 } }).data.board.zoom, 1.5);
+  assert.equal(clean({ board: {} }).data.board.zoom, 1);
+});
+
+const WAV = 'data:audio/wav;base64,UklGRg==';
+const profile = (id, o = {}) => ({ id, kind: 'all', name: 'A', savedAt: 5, sig: 'x', info: { skin: 'Glass', thumb: PNG }, ...o });
+
+test('profiles: come through an import with their pictures and sounds, but no links and no unknown settings', () => {
+  const evil = 'https://evil.example/x.png';
+  const { data, dropped } = clean({
+    profiles: { list: [profile('pa'), profile('pb', { kind: 'sfx', info: { thumb: evil } }), profile('pc'), profile('../x'), profile('undo-all'), profile('pd', { kind: '__proto__' }), null], active: { all: 'pa' } },
+    prof_pa: {
+      settings: { board: { zoom: 0.8 }, bg: { url: PNG }, skin: { minos: { type: 'tetrio', hd: evil } }, master: false, junk: evil, music: { enabled: true, playlist: ['m1', {}], map: { prism: 'm1' }, vol: { m1: 9 }, files: evil } },
+      files: { sfxf_a: WAV, sfxf_b: evil, other: WAV }
+    },
+    prof_pb: { settings: { sfx: { map: { move: { file: 'a', vol: 1 } }, files: { a: { name: 'a' } } }, board: { zoom: 0.8 } }, files: { sfxf_a: WAV } },
+    'prof_../x': { settings: {} }, 'prof_undo-all': { settings: {} }, prof_pd: { settings: {} }, prof_lost: { settings: {} }
+  });
+  assert.ok(!JSON.stringify(data).includes('evil.example'));
+  assert.deepEqual(Object.keys(data).sort(), ['prof_pa', 'prof_pb', 'profiles']);
+  assert.deepEqual(data.profiles.list.map((p) => p.id), ['pa', 'pb']);
+  assert.equal(data.profiles.list[1].info.thumb, null);
+  const none = clean({ profiles: { list: [profile('pa', { info: { live: null, video: null } })] }, prof_pa: { settings: {}, files: {} } }).data.profiles.list[0].info;
+  assert.deepEqual([none.live, none.video], [null, null]); // not the text "null"
+  assert.deepEqual(Object.keys(data.prof_pa.settings).sort(), ['bg', 'board', 'music']);
+  assert.deepEqual(data.prof_pa.files, { sfxf_a: WAV });
+  assert.deepEqual(data.prof_pa.settings.music.playlist, ['m1']);
+  assert.equal(data.prof_pa.settings.music.vol.m1, 2);
+  assert.deepEqual(Object.keys(data.prof_pb.settings), ['sfx']); // a sound profile never carries the board
+  assert.equal(dropped, 5);
+});
+
+test('profiles: an import adds to the ones that are here, the newer copy of the same one stays', () => {
+  const now = { list: [profile('pa', { savedAt: 9 }), profile('pb', { savedAt: 1 })], active: { all: 'pa' }, undo: { all: { at: 1 } } };
+  const data = { profiles: { list: [profile('pa'), profile('pb', { name: 'new' }), profile('pc')] }, prof_pa: 1, prof_pb: 2, prof_pc: 3 };
+  assert.equal(mergeProfiles(data, now), 2);
+  assert.deepEqual(data.profiles.list.map((p) => [p.id, p.name]), [['pa', 'A'], ['pb', 'new'], ['pc', 'A']]);
+  assert.deepEqual([data.prof_pa, data.prof_pb, data.prof_pc], [undefined, 2, 3]);
+  assert.deepEqual([data.profiles.active, now.list.length], [{ all: 'pa' }, 2]);
+  const none = {};
+  mergeProfiles(none, now);
+  assert.equal(none.profiles.list.length, 2); // a backup without profiles removes none
+  mergeProfiles(none, undefined);
+  assert.equal('profiles' in clean({ game: {} }).data, false);
+});
+
+test('ready wallpapers come in three groups; ready profiles use pictures, skins and grids that exist', () => {
+  const fs = require('fs');
+  const read = (f) => fs.readFileSync(path.join(EXT, f), 'utf8');
+  const list = new Function('return ' + /const READY_BGS = (\[[\s\S]*?\n\]);/.exec(read('popup.js'))[1])();
+  const count = (g) => list.filter((b) => b[2] === g).length;
+  assert.deepEqual([count('Sweet'), count('Atmosphere'), count('War'), list.length], [20, 10, 10, 40]);
+  const ready = new Function('return ' + /const READY = (\[[\s\S]*?\n {2}\]);/.exec(read('profiles.js'))[1])();
+  for (const r of ready) {
+    assert.ok(list.some((b) => b[0] === r.bg[0] && b[1] === r.bg[1]), r.bg[0]);
+    assert.ok(new RegExp(`\\['${r.skin}', `).test(read('popup.js')), r.skin);
+    assert.ok(new RegExp(`(id: |\\(|\\[)'${r.grid.style}'`).test(read('board.js')), r.grid.style);
+  }
+});
+
+test('favorites: only clean keys, no doubles, kept in backups', () => {
+  const { clean } = require('../extension/clean.js');
+  const { data } = clean({ favs: { skins: ['set-cam', 'set-cam', 7, '<b>', 'my-abc1'], bgs: 'x', junk: [1] } });
+  assert.deepEqual(data.favs, { skins: ['set-cam', 'my-abc1'], bgs: [] });
+  assert.ok(!('favs' in clean({ favs: 'x' }).data));
+});
+
+test('skin tab: every part has its button, and nothing is outside the parts', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'extension', 'popup.html'), 'utf8');
+  const tab = html.slice(html.indexOf('<section data-tab="skin"'), html.indexOf('</section>'));
+  const parts = [...tab.matchAll(/<div data-sub="(\w+)"/g)].map((m) => m[1]);
+  assert.deepEqual(parts, ['skin', 'garbage', 'wallpaper']);
+  assert.deepEqual([...html.matchAll(/data-subtab="(\w+)"/g)].map((m) => m[1]), parts);
+  assert.equal((tab.match(/<div\b/g) || []).length, (tab.match(/<\/div>/g) || []).length);
+  const [skin, garbage, wall] = tab.split(/<div data-sub="\w+"[^>]*>/).slice(1);
+  for (const [part, ids] of [[skin, ['favSkins', 'mySkins', 'ghostRow']], [garbage, ['gbPresets', 'fadeBox']], [wall, ['favBgs', 'liveGroup', 'myBgs', 'bgSpecialFile']]]) {
+    for (const id of ids) assert.ok(part.includes(`id="${id}"`), id);
   }
 });

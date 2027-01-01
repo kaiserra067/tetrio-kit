@@ -52,9 +52,9 @@ vec3 scene(vec2 p, vec2 q, float C) {
   c += mix(vec3(.85, .93, 1.), uAc, .4) * m * (hi * .42 + rim * smoothstep(.1, .9, n.y) * .22) * (.45 + .8 * lum);
   float side = smoothstep(.30, .92, abs(p.x));
   vec3 bl = vec3(lum * .78 + .10, lum * .13 + .006, lum * .12 + .006);
-  c = mix(c, bl, clamp(dmg * (.37 * side + m * .70) + inw(length(q)) * .45 + uX.y * side * .22, 0., .9)) + RED * m * hi * dmg * .3;
+  c = mix(c, bl, clamp(dmg * (.34 * side + m * .55) + inw(length(q)) * .20 + uX.y * side * .22, 0., .9)) + RED * m * hi * dmg * .3;
   c += mix(vec3(.8, .92, 1.), uAc, .5) * bow * (.12 + .10 * lum) * (.6 + .4 * vn(vec2(an * 30., r * 40.)));
-  c *= 1. + uX.x * .14 + uX.w * .22;
+  c *= 1. + uX.x * .05 + uX.w * .10;
   return c * mix(.42, 1., C) * (1. - .28 * smoothstep(.55, 1.08, length(q)));
 }`
 });

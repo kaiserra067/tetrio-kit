@@ -137,9 +137,27 @@ const musicWrite = (id, dataUrl) => {
   fs.renameSync(musicFile(id) + '.tmp', musicFile(id));
   return true;
 };
-// A settings file saved by the browser extension may carry music files inside: move them out to files
+// Profiles (the panel's prof_<id> keys: a copy of the settings with their pictures and sounds) are files of their own too,
+// profiles\<id>.json: in settings.json every small change would have to write all of them again.
+const PROF_DIR = path.join(DATA_DIR, 'profiles');
+const PROF_KEY = /^prof_([\w-]{1,64})$/;
+const profFile = (id) => path.join(PROF_DIR, id + '.json');
+const profRead = (id) => { try { return JSON.parse(fs.readFileSync(profFile(id), 'utf8')); } catch (_) { return null; } };
+const profRemove = (id) => { try { fs.unlinkSync(profFile(id)); } catch (_) { /* none */ } };
+const profWrite = (id, v) => {
+  fs.mkdirSync(PROF_DIR, { recursive: true });
+  fs.writeFileSync(profFile(id) + '.tmp', JSON.stringify(v));
+  fs.renameSync(profFile(id) + '.tmp', profFile(id));
+};
+// A settings file saved by the browser extension may carry music files and profiles inside: move them out to files
 function takeMusicOut(store) {
   for (const k of Object.keys(store)) {
+    const p = PROF_KEY.exec(k);
+    if (p) {
+      try { profWrite(p[1], store[k]); } catch (e) { log('could not save profile:', e.message); }
+      delete store[k];
+      continue;
+    }
     const m = MUSIC_KEY.exec(k);
     if (!m) continue;
     try { musicWrite(m[1], store[k]); } catch (e) { log('could not save music file:', e.message); }
@@ -542,6 +560,9 @@ ipcMain.handle('tskin:st-get', (e, keys) => {
     if (m) {
       const b = musicRead(m[1]);
       if (b) out[k] = 'data:application/octet-stream;base64,' + b.toString('base64');
+    } else if (PROF_KEY.test(k)) {
+      const p = profRead(PROF_KEY.exec(k)[1]);
+      if (p) out[k] = p;
     } else if (k === UNDO_KEY) {
       const u = undoRead();
       if (u) out[k] = u;
@@ -579,6 +600,8 @@ ipcMain.handle('tskin:st-set', (e, items) => applyChanges(e, () => {
       try { if (musicWrite(m[1], v)) changes[k] = { newValue: '(file)' }; } catch (e) { log('could not save music file:', e.message); }
       continue;
     }
+    const p = PROF_KEY.exec(k);
+    if (p) { profWrite(p[1], v); changes[k] = { newValue: '(file)' }; continue; } // an error stops the save before the list names it
     if (k === UNDO_KEY) { undoWrite(v); continue; } // an error here stops the import before anything is replaced
     changes[k] = { oldValue: pstore[k], newValue: v };
     pstore[k] = v;
@@ -589,7 +612,8 @@ ipcMain.handle('tskin:st-remove', (e, keys) => applyChanges(e, () => {
   const changes = {};
   for (const k of keyList(keys) || []) {
     const m = MUSIC_KEY.exec(k);
-    if (m) { musicRemove(m[1]); changes[k] = { oldValue: '(file)' }; } else if (k in pstore) { changes[k] = { oldValue: pstore[k] }; delete pstore[k]; }
+    const p = PROF_KEY.exec(k);
+    if (p) { profRemove(p[1]); changes[k] = { oldValue: '(file)' }; } else if (m) { musicRemove(m[1]); changes[k] = { oldValue: '(file)' }; } else if (k in pstore) { changes[k] = { oldValue: pstore[k] }; delete pstore[k]; }
   }
   return changes;
 }));
@@ -597,7 +621,7 @@ ipcMain.handle('tskin:st-clear', (e) => applyChanges(e, () => {
   const changes = {};
   for (const k of Object.keys(pstore)) changes[k] = { oldValue: pstore[k] };
   pstore = {};
-  try { fs.rmSync(MUSIC_DIR, { recursive: true, force: true }); } catch (_) { /* ignore */ }
+  for (const d of [MUSIC_DIR, PROF_DIR]) try { fs.rmSync(d, { recursive: true, force: true }); } catch (_) { /* ignore */ }
   return changes;
 }));
 // What the game would get now, as a fingerprint (the panel's "reload needed" light): worked out here, so that a change of
@@ -782,8 +806,11 @@ const askDownload = async (w) => {
   if (response !== 0 || panel) return;
   try {
     // clean.js drops anything that isn't a known setting (a file must not point the add-on at another server)
-    const { data, dropped } = require('./panel/clean.js').clean(parseFile(file.p).data);
+    const Clean = require('./panel/clean.js');
+    const { data, dropped } = Clean.clean(parseFile(file.p).data);
     const old = readSettings(findSettings());
+    Clean.mergeProfiles(data, old.profiles); // the file's profiles are added to the ones here
+    takeMusicOut(data);
     const kept = fs.existsSync(STORE_FILE);
     if (kept) fs.copyFileSync(STORE_FILE, OLD_FILE);
     // This computer's own things stay: music (never in these files) and the desktop options

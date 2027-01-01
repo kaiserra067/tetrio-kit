@@ -22,9 +22,9 @@ float hill(float x) { return .885 - .15 * smoothstep(.2, .85, abs(x)) - .016 * s
 vec3 scene(vec2 p, vec2 q, float C) {
   float t = uT, T = uT + uW, er = min(uL.x, 1.), at = min(uL.y, 1.), hot = min(1., uL.z + uX.w), ax = abs(p.x), r0 = length(q);
   vec3 c = mix(vec3(.028, .050, .120), vec3(.18, .20, .36), smoothstep(0., .85, p.y)) + stars(p, t) * smoothstep(.8, .3, p.y);
-  float r = length(p - vec2(.60, .25)); vec3 mc = mix(vec3(1., .93, .86), vec3(1., .55, .50), er * .7);
-  c += mc * exp(-r * 4.) * .26; c = mix(c, mc * (.86 - .14 * smoothstep(.35, .65, vn(p * 17.))), fl(r - .115));
-  c = mix(c, vec3(.36, .33, .52), smoothstep(.50, .80, fb2(vec2(p.x * 2. + t * .01, p.y * 7. + 3.))) * .5 * smoothstep(.65, .3, p.y));
+  float r = length(p - vec2(.60, .25)), mr = r < .12 ? vn(p * 17.) : 0.; vec3 mc = mix(vec3(1., .93, .86), vec3(1., .55, .50), er * .7);
+  c += mc * exp(-r * 4.) * .26; c = mix(c, mc * (.86 - .14 * smoothstep(.35, .65, mr)), fl(r - .115));
+  if (p.y < .65) c = mix(c, vec3(.36, .33, .52), smoothstep(.50, .80, fb2(vec2(p.x * 2. + t * .01, p.y * 7. + 3.))) * .5 * smoothstep(.65, .3, p.y));
   c += (vec3(1., .78, .88) * outw(r0) + RED * inw(r0)) * .15 * C;
   float h1 = .76 - .16 * smoothstep(.15, .9, ax) - .035 * sin(p.x * 6. + 2.), h2y = hill(p.x);
   c = mix(c, mix(vec3(.17, .27, .36), vec3(.10, .16, .26), smoothstep(h1, h1 + .2, p.y)), fl(h1 - p.y));
@@ -38,7 +38,7 @@ vec3 scene(vec2 p, vec2 q, float C) {
   // bunnies
   for (int i = 0; i < 6; i++) {
     float f = float(i), s = mod(f, 2.) < .5 ? -1. : 1., k = floor(f * .5), hh = h2(vec2(f, 3.)), sz = k < .5 ? .060 : k < 1.5 ? .080 : .052;
-    float x = s * (k < .5 ? .455 : k < 1.5 ? .635 : .80), gy = hill(x) + (k < .5 ? .055 : k < 1.5 ? .030 : .075);
+    float x = s * (k < .5 ? .455 : k < 1.5 ? .635 : .80), gy = hill(x) + (k < .5 ? .055 : k < 1.5 ? .030 : .075); if (abs(p.x - x) > sz * 1.75 || p.y > gy + sz * .4 || p.y < gy - .19 - sz * 4.) continue;
     float ph = fract(T * (.36 + .10 * hh) + hh * 7.), u = clamp((ph - .30) / .52, 0., 1.), hop = 4. * u * (1. - u) * (.035 + .15 * at) * (1. - .75 * er);
     float sq1 = (exp(-sq((ph - .24) / .07)) + exp(-sq((ph - .88) / .06))) * .13 + er * .24 - hop * .7;
     c *= 1. - .4 * smoothstep(1.2, .4, length((p - vec2(x, gy)) / (sz * vec2(1.15, .28)))) * (1. - hop * 4.);

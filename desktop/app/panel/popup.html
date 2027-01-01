@@ -72,7 +72,7 @@
   .switch.master { justify-content: space-between; padding: 8px 14px; background: var(--surface); font-weight: 600; }
   .switch.master input:checked { background: var(--ok); }
   body.off .master { color: var(--pending); }
-  body.off nav.tabs, body.off main { opacity: .4; }
+  body.off nav.tabs, body.off .subtabs, body.off main { opacity: .4; }
 
   nav.tabs { display: flex; gap: 2px; padding: 10px 14px 0; border-bottom: 1px solid var(--line); }
   nav.tabs button {
@@ -81,6 +81,17 @@
   }
   nav.tabs button:hover { color: var(--text); }
   nav.tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
+
+  /* Parts of the Skin tab (popup.js showSub) */
+  .subtabs { display: flex; gap: 4px; margin: 10px 14px; padding: 3px; border: 1px solid var(--line-soft); border-radius: 9px; background: var(--tile); }
+  .subtabs[hidden] { display: none; }
+  .subtabs button {
+    flex: 1; min-width: 0; padding: 8px 4px 6px; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer;
+    font: 600 13px/1.1 var(--display); letter-spacing: .2px; transition: color .12s, background .12s;
+  }
+  .subtabs button:hover { color: var(--text); }
+  .subtabs button.on { background: var(--raised); color: var(--text); box-shadow: 0 0 0 1px var(--line); }
+  [data-sub][hidden] { display: none; }
 
   /* Message line (right below the tabs) */
   .msg { display: none; margin: 0; padding: 8px 14px; font-size: 12.5px; border-bottom: 1px solid var(--line); background: var(--surface); }
@@ -93,7 +104,7 @@
   section[data-tab] { display: none; }
   section[data-tab].on { display: block; }
   .group {
-    margin-top: 10px; padding: 13px 14px 14px; background: var(--surface); scroll-margin-top: 170px; /* below the sticky top */
+    margin-top: 10px; padding: 13px 14px 14px; background: var(--surface); scroll-margin-top: 215px; /* below the sticky top */
     border: 1px solid var(--line-soft); border-radius: var(--radius-l);
   }
   .group > h2, .row > h2 { margin: 0 0 4px; font: 600 15px/1.2 var(--display); letter-spacing: .2px; }
@@ -299,10 +310,12 @@
   button.chip:active { background: var(--raised); }
   button.chip.active { border-color: var(--accent); color: var(--text); box-shadow: inset 0 0 0 1px var(--accent); }
   .liveReact { margin-top: 12px; }
+  .liveEase { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--line-soft); border-radius: var(--radius-m); }
+  .liveEase .chips { margin: 8px 0 6px; }
   .liveSwitches { padding-left: 14px; margin-left: 6px; border-left: 2px solid var(--line-soft); }
   #livePick { margin-top: 6px; }
   /* A folded grid: only the first cards and the selected one (popup.js foldGrid) */
-  .presets:not(.open) > button.preset.past:not(.active) { display: none; }
+  .presets:not(.open) > .past:not(.inUse) { display: none; }
 
   /* Saved skins and backgrounds (library) */
   .lib { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
@@ -318,6 +331,8 @@
   .libItem button.pick:hover { border-color: #3d4562; }
   .libItem button.pick.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
   .libItem button.pick img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+  .libItem button.pick .liveTile { border-radius: 0; margin: 0; }
+  .movingTag { position: absolute; left: 6px; bottom: 6px; padding: 1px 6px; border-radius: 6px; background: rgba(8, 10, 18, .78); color: #fff; font-size: 10px; pointer-events: none; }
   .libItem button.del {
     position: absolute; top: 4px; right: 4px; min-width: 22px; height: 22px; padding: 0 6px;
     border: 1px solid #0006; border-radius: 11px; background: #131722d9; color: var(--muted);
@@ -326,6 +341,23 @@
   .libItem:hover button.del, .libItem button.del:focus-visible, .libItem button.del.sure { opacity: 1; }
   .libItem button.del:hover { color: var(--text); }
   .libItem button.del.sure { background: var(--err); border-color: var(--err); color: #2a0710; }
+  /* Favorites: the star on a card, and the group at the top (popup.js "Favorites") */
+  .libItem button.star {
+    position: absolute; top: 4px; left: 4px; width: 24px; height: 24px; padding: 0; display: grid; place-items: center;
+    border: 1px solid #0006; border-radius: 12px; background: #131722d9; color: var(--muted); cursor: pointer; opacity: 0; transition: opacity .12s, color .12s;
+  }
+  .libItem button.star svg { display: block; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; pointer-events: none; }
+  .libItem:hover button.star, .libItem button.star:focus-visible, .libItem button.star.on { opacity: 1; }
+  .libItem button.star:hover { color: var(--text); }
+  .libItem button.star.on { color: var(--pending); }
+  .libItem button.star.on svg { fill: currentColor; }
+  /* on a skin card: at the bottom, so that it doesn't cover the blocks */
+  .libItem > .preset ~ button.star { top: auto; left: auto; right: 5px; bottom: 5px; border-color: transparent; background: none; }
+  .libItem > button.preset small { padding-right: 16px; }
+  @media (hover: none) { .libItem button.star, .libItem button.del { opacity: 1; } }
+  .lib.favs { margin-bottom: 0; }
+  .favHint { margin: 0; }
+  .wallProfile { margin: 10px 2px 0; }
   .libEmpty { color: var(--faint); font-size: 12px; margin: 0 0 10px; padding: 10px; text-align: center; border-radius: var(--radius-m); background: var(--tile); }
 
   /* Browser- / desktop-only parts (body.desktop on desktop) */
@@ -336,6 +368,7 @@
   @media (min-width: 520px) {
     body.wide .presets { grid-template-columns: repeat(4, 1fr); }
     body.wide .lib { grid-template-columns: repeat(3, 1fr); }
+    body.wide .lib.favs { grid-template-columns: repeat(4, 1fr); }
     body.wide .lib.bgs { grid-template-columns: repeat(4, 1fr); }
     body.wide .liveCards { grid-template-columns: repeat(5, 1fr); }
   }
@@ -357,6 +390,33 @@
 
   .stackPreview { display: flex; gap: 3px; margin-top: 10px; }
   .stackPreview i { width: 18px; height: 18px; display: block; }
+
+  /* ---------- Board size ---------- */
+  .zoomBox { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 190px); gap: 14px; align-items: start; }
+  .zoomBox canvas { display: block; width: 100%; aspect-ratio: 1; border: 1px solid var(--line); border-radius: var(--radius-m); background: #0b0e16; }
+  .zoomBox input[type=range] { display: block; width: 100%; margin: 10px 0 2px; }
+  .zoomNow { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .zoomNow output { font: 600 20px/1 var(--display); font-variant-numeric: tabular-nums; }
+  .zoomNow .btn { padding: 3px 0; width: 30px; font-size: 15px; }
+  body.wide .zoomBox { grid-template-columns: minmax(0, 1fr) minmax(0, 260px); }
+
+  /* ---------- Profiles ---------- */
+  .textIn { min-width: 0; background: var(--raised); border: 1px solid var(--line); border-radius: var(--radius-s); padding: 6px 9px; }
+  .textIn::placeholder { color: var(--faint); }
+  .profNew { display: flex; gap: 8px; margin-bottom: 10px; }
+  .profNew .textIn { flex: 1; }
+  #profAllUndo, #profSfxUndo { margin-top: 8px; }
+  .profRow.withPic { grid-template-columns: 74px minmax(0, 1fr); }
+  .profRow .profPic { grid-row: span 2; align-self: center; aspect-ratio: 16 / 10; border-radius: 6px; overflow: hidden; background: linear-gradient(135deg, var(--raised), var(--ink)); }
+  .profRow .profPic img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .sfxRow.profRow .name b { display: inline; overflow-wrap: anywhere; }
+  .profRow:not(.withPic) .name, .profRow:not(.withPic) .btns { grid-column: 1 / -1; }
+  .profRow .name .textIn { width: 100%; padding: 3px 7px; }
+  .profRow .btns button.del.sure { background: var(--err); border-color: var(--err); color: #2a0710; }
+  .profTag { margin-left: 6px; padding: 1px 6px; border-radius: 8px; background: #4fd39b22; color: var(--ok); font-size: 11px; font-weight: 600; white-space: nowrap; }
+  .profTag.changed { background: #ffb54722; color: var(--pending); }
+  body .presets.profReadyList { grid-template-columns: repeat(3, 1fr); }
+  button.profReady img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; }
 
   /* ---------- Sesler ---------- */
   .sfxList { display: grid; gap: 6px; }
@@ -492,14 +552,21 @@
     <button data-tab="board" role="tab">Board</button>
     <button data-tab="sfx" role="tab">Sounds</button>
     <button data-tab="game" role="tab">Game</button>
+    <button data-tab="profiles" role="tab">Profiles</button>
     <button data-tab="more" role="tab">More</button>
   </nav>
+  <div class="subtabs" id="skinSubs" role="tablist" aria-label="Parts of the Skin tab">
+    <button type="button" data-subtab="skin" class="on" role="tab">Skin</button>
+    <button type="button" data-subtab="garbage" role="tab">Garbage</button>
+    <button type="button" data-subtab="wallpaper" role="tab">Wallpaper</button>
+  </div>
   <div class="msg" id="msg" role="status" aria-live="polite"></div>
 </div>
 
 <main>
 <!-- ============================ SKIN ============================ -->
 <section data-tab="skin" class="on">
+<div data-sub="skin">
   <div class="status">
     <span class="thumb statusThumb def" id="statusThumb">TETR.IO</span>
     <div style="min-width: 0;">
@@ -508,6 +575,12 @@
     </div>
     <span class="spacer"></span>
     <label class="switch" title="Turn custom skin on/off"><input type="checkbox" id="enabled" checked aria-label="Custom skin on"></label>
+  </div>
+
+  <div class="group" id="favSkinsGroup">
+    <h2>Favorites</h2>
+    <div class="lib favs" id="favSkins"></div>
+    <p class="lead favHint" id="favSkinsHint">Click the star on a skin to keep it here, at the top.</p>
   </div>
 
   <div class="group">
@@ -623,6 +696,9 @@
     </details>
   </div>
 
+</div>
+
+<div data-sub="garbage" hidden>
   <div class="group">
     <div class="row">
       <h2 style="margin: 0;">Garbage blocks</h2>
@@ -666,6 +742,16 @@
     </details>
   </div>
 
+</div>
+
+<div data-sub="wallpaper" hidden>
+  <p class="hint wallProfile" id="wallProfile" hidden></p>
+  <div class="group" id="favBgsGroup">
+    <h2>Favorites</h2>
+    <div class="lib favs bgs" id="favBgs"></div>
+    <p class="lead favHint" id="favBgsHint">Click the star on a wallpaper to keep it here, at the top.</p>
+  </div>
+
   <div class="group" id="liveGroup">
     <div class="row">
       <h2 style="margin: 0;">Live backgrounds</h2>
@@ -695,6 +781,48 @@
         <button type="button" class="chip" id="liveTryAll">All clear</button>
         <button type="button" class="chip" id="liveTryDanger">High stack</button>
         <button type="button" class="chip" id="liveTryDrop">Piece dropped</button>
+        <button type="button" class="chip" id="liveTryChain" hidden>B2B +5</button>
+        <button type="button" class="chip" id="liveTryBreak" hidden>B2B break</button>
+      </div>
+      <div class="liveEase">
+        <b>Easy on the eyes</b>
+        <div class="chips" id="liveEase">
+          <button type="button" class="chip" data-ease="full">Full effect</button>
+          <button type="button" class="chip" data-ease="soft">Softer</button>
+          <button type="button" class="chip" data-ease="calm">Very calm</button>
+        </div>
+        <div class="hint">Too much going on behind your board? One press makes it calmer. The preview above shows it right away.</div>
+        <details class="more">
+          <summary>Fine tuning</summary>
+        <div class="field">
+          <label for="liveSpeed">Speed of the motion</label>
+          <div class="sliderRow">
+            <input type="range" id="liveSpeed" min="20" max="100" step="5" value="100">
+            <output id="liveSpeedOut">100%</output>
+          </div>
+        </div>
+        <div class="field">
+          <label for="liveSoft">Softer flashes and reds</label>
+          <div class="sliderRow">
+            <input type="range" id="liveSoft" min="0" max="100" step="5" value="0">
+            <output id="liveSoftOut">0%</output>
+          </div>
+        </div>
+        <div class="field">
+          <label for="liveDim">Darker behind the board</label>
+          <div class="sliderRow">
+            <input type="range" id="liveDim" min="0" max="100" step="5" value="0">
+            <output id="liveDimOut">0%</output>
+          </div>
+        </div>
+        <div class="field">
+          <label for="liveSat">Color strength</label>
+          <div class="sliderRow">
+            <input type="range" id="liveSat" min="0" max="100" step="5" value="100">
+            <output id="liveSatOut">100%</output>
+          </div>
+        </div>
+        </details>
       </div>
       <label class="switch liveReact"><input type="checkbox" id="liveReact"> React to the match</label>
       <div class="liveSwitches">
@@ -747,6 +875,7 @@
     <div class="lib bgs" id="myBgs"></div>
     <details class="readyBgs">
       <summary>Ready wallpapers</summary>
+      <div class="chips" id="readyBgGroups" style="margin: 0 0 8px;"><!-- from popup.js --></div>
       <div class="lib bgs" id="readyBgs"><!-- from popup.js --></div>
     </details>
     <label class="drop" id="bgDrop">
@@ -759,6 +888,11 @@
       MP4, WebM or GIF, up to 60 MB. Its sound is never played.
       <input type="file" id="bgVideoFile" accept="video/mp4,video/webm,image/gif,.mp4,.webm,.gif">
     </label>
+    <label class="drop" id="bgSpecialDrop">
+      <strong>+ Load special wallpaper</strong>
+      A .rakbg file: a picture or video with effects made just for it. It stays on this computer.
+      <input type="file" id="bgSpecialFile" accept=".rakbg">
+    </label>
     <div class="preview" id="bgPreview">
       <img id="bgImg" alt="" class="bgThumb" decoding="async">
       <div class="row" style="margin-top: 4px;">
@@ -768,10 +902,35 @@
       </div>
     </div>
   </div>
+</div>
 </section>
 
 <!-- ============================ BOARD ============================ -->
 <section data-tab="board">
+  <div class="group">
+    <h2>Board size</h2>
+    <p class="lead">Makes your grid smaller or larger in the game, together with HOLD and NEXT.</p>
+    <div class="zoomBox">
+      <div>
+        <div class="zoomNow">
+          <button type="button" class="btn" id="boardZoomLess" title="Smaller" aria-label="Smaller">−</button>
+          <output id="boardZoomOut" for="boardZoom">100%</output>
+          <button type="button" class="btn" id="boardZoomMore" title="Larger" aria-label="Larger">+</button>
+        </div>
+        <input type="range" id="boardZoom" min="50" max="150" step="1" value="100" aria-label="Board size">
+        <div class="chips">
+          <button type="button" class="chip zoomQuick" data-zoom="75">75%</button>
+          <button type="button" class="chip zoomQuick" data-zoom="100">100%</button>
+          <button type="button" class="chip zoomQuick" data-zoom="125">125%</button>
+        </div>
+        <div class="hint">100% leaves the "board zoom" of the game's CONFIG as it is; any other size takes its place.</div>
+      </div>
+      <canvas id="zoomPreview" width="400" height="400" role="img" aria-label="Preview of the board size on your screen"></canvas>
+    </div>
+    <div class="hint">The preview shows the middle of your screen in fullscreen; the dashed line is 100%.</div>
+    <div class="hint" id="boardZoomWarn" style="color: var(--pending);" hidden>At this size the edges may not fit on your screen: the texts under the board, and in 1v1 the outer panels.</div>
+  </div>
+
   <div class="group">
     <h2>Design</h2>
     <p class="lead">The HOLD and NEXT panels, the board's frame, its background and the grid in one style.</p>
@@ -900,6 +1059,22 @@
 
 <!-- ============================ SOUNDS ============================ -->
 <section data-tab="sfx">
+  <div class="group">
+    <h2>Sound profiles</h2>
+    <p class="lead">Save everything on this tab under a name and switch between your sound setups. Your skin and board stay as they are.</p>
+    <div class="profNew">
+      <input type="text" class="textIn" id="profSfxName" maxlength="40" placeholder="Name of the profile" aria-label="Name of the profile">
+      <button class="btn primary" type="button" id="profSfxSave">Save current sounds</button>
+    </div>
+    <div class="sfxList" id="profSfx"></div>
+    <div class="hint" id="profSfxEmpty">No sound profile yet. Set your sounds below, then save them here.</div>
+    <div class="row"><button class="btn quiet" type="button" id="profSfxUndo" hidden>Undo the last switch</button></div>
+    <details class="more">
+      <summary>Details</summary>
+      <p>A profile keeps a copy of your sound files. Your songs aren't copied, only how they are used: songs you delete later are left out.</p>
+    </details>
+  </div>
+
   <div class="group">
     <div class="row">
       <label class="switch"><input type="checkbox" id="sfxEnabled" checked> Custom sounds</label>
@@ -1037,6 +1212,18 @@
     </details>
   </div>
   <div class="group">
+    <h2>Game effects</h2>
+    <div class="field">
+      <label for="calmFx">Shaking, glow, flashes and particles</label>
+      <select id="calmFx">
+        <option value="off">As set in the game</option>
+        <option value="soft">Softer</option>
+        <option value="strong">Very calm</option>
+      </select>
+    </div>
+    <div class="hint">For tired eyes: holds back the game's own effects. What you set lower in the game stays lower, and your settings there aren't changed.</div>
+  </div>
+  <div class="group">
     <h2>FPS limit</h2>
     <div class="fpsRow">
       <input type="number" id="fpsCap" min="0" max="1000" step="1" placeholder="Unlimited" aria-label="FPS limit">
@@ -1053,6 +1240,31 @@
       <p>The browser never draws more frames than the monitor's refresh rate (e.g. 180 Hz): a limit above it works like "unlimited". The limit only lowers FPS; if your PC can't hold the monitor rate steadily, a lower but steady FPS can feel smoother.</p>
       <p>Exact divisors of the monitor rate give the smoothest result (90 and 60 for 180 Hz). On desktop, to go above 180, turn off VSYNC in TETR.IO's own CONFIG.</p>
     </details>
+  </div>
+</section>
+
+<!-- ============================ PROFILES ============================ -->
+<section data-tab="profiles">
+  <div class="group">
+    <h2>Your profiles</h2>
+    <p class="lead">Save your whole setup under a name and come back to it with one click: skin, ghost, garbage, background, board, sounds, music and game settings.</p>
+    <div class="profNew">
+      <input type="text" class="textIn" id="profAllName" maxlength="40" placeholder="Name of the profile" aria-label="Name of the profile">
+      <button class="btn primary" type="button" id="profAllSave">Save current settings</button>
+    </div>
+    <div class="sfxList" id="profAll"></div>
+    <div class="hint" id="profAllEmpty">No profile yet. Set everything the way you like it, then save it here.</div>
+    <div class="row"><button class="btn quiet" type="button" id="profAllUndo" hidden>Undo the last switch</button></div>
+    <details class="more">
+      <summary>Details</summary>
+      <p>A profile is a copy: deleting a skin or a sound later doesn't change it. "Update" saves your current settings into that profile. The add-on's language, the desktop options and your lists of uploads are the same in every profile. Profiles are part of "Back up settings"; importing a backup adds its profiles to yours.</p>
+      <p>There are separate profiles for sounds only on the Sounds tab.</p>
+    </details>
+  </div>
+  <div class="group">
+    <h2>Ready profiles</h2>
+    <p class="lead">A finished look in one click: skin, background, design and grid. Your ghost, garbage, sounds and game settings stay. You can undo it above.</p>
+    <div class="presets profReadyList" id="profReady"><!-- from profiles.js --></div>
   </div>
 </section>
 
@@ -1167,5 +1379,6 @@
 <script src="combogen.js"></script>
 <script src="music.js"></script>
 <script src="general.js"></script>
+<script src="profiles.js"></script>
 </body>
 </html>

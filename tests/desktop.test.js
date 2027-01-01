@@ -104,6 +104,11 @@ test('live background: its code is only sent when it is on, and a missing file d
   assert.equal(JSON.parse(c.payload).live, null);
   assert.equal(c.sig, a.sig); // the panel must not ask for a reload again and again
   const PNG = 'data:image/png;base64,iVBORw0KGgo=';
+  // a special wallpaper: its effects are in the settings, the add-on only brings the scene that draws them
+  const fx = { glsl: 'vec3 scene(vec2 p, vec2 q, float C) { return pic(p); }', warp: [0, 0, 0], layers: [PNG] };
+  const e = start(file({ lang: 'tr', live: { on: true, id: 'resim-ozel' }, bg: { url: PNG, fx } }));
+  assert.equal(e.scenes, 1);
+  assert.equal(JSON.parse(e.payload).live.fx.glsl, fx.glsl);
   for (const id of ['no-such-scene', 'resim-no-such-scene', '../inject']) {
     const d = start(file({ lang: 'tr', live: { on: true, id }, bg: { url: PNG } }));
     if (id[0] === '.') { assert.equal(JSON.parse(d.payload).live.id, 'akis'); continue; }
@@ -155,4 +160,51 @@ test('page preload: the game language turned on later asks for its word lists', 
   on['tskin:gametr'](null, { on: true, lang: 'de', seen });
   assert.deepEqual(asked, ['tskin:boot', 'tskin:gamelang']); // once
   assert.deepEqual(seen, ['tr', 'de']);
+});
+
+test('profiles are files of their own next to settings.json', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rakit-'));
+  const run = `
+    const Module = require('module'), EventEmitter = require('events'), fs = require('fs'), path = require('path');
+    const [main, home] = process.argv.slice(1), on = {};
+    process.resourcesPath = home;
+    require('child_process').spawn = () => { const p = new EventEmitter(); p.stdin = Object.assign(new EventEmitter(), { write() {}, end() {} }); p.stdout = new EventEmitter(); return p; };
+    const app = Object.assign(new EventEmitter(), { getPath: () => home, getVersion: () => '0', userAgentFallback: '', whenReady: () => new Promise(() => {}), getSystemLocale: () => 'en', quit() {}, exit() {}, commandLine: { appendSwitch() {} } });
+    const load = Module._load;
+    Module._load = function (id, ...rest) {
+      return id === 'electron' ? { app, ipcMain: Object.assign(new EventEmitter(), { handle: (n, f) => { on[n] = f; } }), session: {}, dialog: {}, shell: {}, BrowserWindow: { getAllWindows: () => [] } } : load.call(this, id, ...rest);
+    };
+    const sent = [], sender = { send: (c, v) => sent.push(v) };
+    const m = new Module(main, null);
+    m.filename = main;
+    m.paths = Module._nodeModulePaths(path.dirname(main));
+    m._compile(fs.readFileSync(main, 'utf8') + '\\n;global.setPanel = (p) => { panel = p; pstore = {}; };', main);
+    setPanel({ isDestroyed: () => false, webContents: sender });
+    const call = (n, ...a) => on['tskin:st-' + n]({ sender }, ...a), dir = path.join(home, 'tetrio-skin', 'profiles');
+    const files = () => (fs.existsSync(dir) ? fs.readdirSync(dir).sort() : []), out = {};
+    const one = { settings: { board: { zoom: 0.8 } }, files: {} };
+    call('set', { prof_a: one, 'prof_undo-all': one, 'prof_../../x': one, profiles: { list: [{ id: 'a' }] } });
+    out.set = files();
+    out.back = call('get', ['prof_a', 'prof_gone', 'profiles']);
+    out.all = Object.keys(call('get', null)).sort();
+    out.news = sent[0].prof_a;
+    call('remove', ['prof_a']);
+    out.removed = files();
+    call('clear');
+    out.cleared = files();
+    process.stdout.write(JSON.stringify(out), () => process.exit(0));
+  `;
+  try {
+    const r = spawnSync(process.execPath, ['-e', run, MAIN, home], { encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    const out = JSON.parse(r.stdout);
+    assert.deepEqual(out.set, ['a.json', 'undo-all.json']);
+    assert.deepEqual(out.back, { prof_a: { settings: { board: { zoom: 0.8 } }, files: {} }, profiles: { list: [{ id: 'a' }] } });
+    assert.ok(out.all.includes('profiles') && !out.all.includes('prof_a')); // not in settings.json
+    assert.deepEqual(out.news, { newValue: '(file)' });
+    assert.deepEqual(out.removed, ['undo-all.json']);
+    assert.deepEqual(out.cleared, []);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
 });

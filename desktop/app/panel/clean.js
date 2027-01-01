@@ -28,6 +28,29 @@
   const film = (v) => (isObj(v) && /^video-[\w-]{1,58}$/.test(v.id) && /^(video\/(mp4|webm)|image\/gif)$/.test(v.type)
     ? { video: { id: String(v.id), type: String(v.type), name: str(v.name), size: num(v.size, 0, 1e9, 0) } } : null);
 
+  // The effects of a wallpaper file: code for the graphics card (WebGL; it can't reach the page or the network) and its layers
+  const fx = (v) => {
+    if (!isObj(v) || typeof v.glsl !== 'string' || v.glsl.length > 65536 || !/vec3\s+scene\s*\(/.test(v.glsl)) return null;
+    const layers = Array.isArray(v.layers) ? v.layers : [], warp = Array.isArray(v.warp) ? v.warp : [];
+    if (layers.length > 3 || !layers.every(isImg)) return null; // without one of them the effects would be wrong
+    return { fx: { glsl: v.glsl, color: HEX.test(v.color) ? v.color : null, warp: [0, 1, 2].map((i) => num(warp[i], 0, 5, 0)), layers: layers.slice(), by: str(v.by, 60), desc: str(v.desc, 300) } };
+  };
+  // A wallpaper file (.rakbg, made by tools/wallpaper.js): { rakit: 'wallpaper', v: 1, name, by, desc, color, warp, image, layers, glsl,
+  // video: data URL }. Returns { name, url, fx, video: { type, data: base64 } or null }, or null if it isn't a valid one.
+  const wallpaper = (v) => {
+    if (!isObj(v) || v.rakit !== 'wallpaper' || v.v !== 1 || !isImg(v.image)) return null;
+    const f = fx(v);
+    if (!f) return null;
+    let video = null;
+    if (v.video != null) {
+      const m = typeof v.video === 'string' && /^data:(video\/mp4|video\/webm|image\/gif);base64$/.exec(v.video.slice(0, v.video.slice(0, 60).indexOf(',')));
+      const data = m && v.video.slice(m[0].length + 1);
+      if (!data || /[^A-Za-z0-9+/=]/.test(data)) return null;
+      video = { type: m[1], data };
+    }
+    return { name: str(v.name, 80).trim() || 'Wallpaper', url: v.image, fx: f.fx, video };
+  };
+
   // { type, hd, uhd } or null
   const sheet = (s) => {
     if (!isObj(s) || (s.type !== 'tetrio' && s.type !== 'connected')) return null;
@@ -63,16 +86,18 @@
     }),
     bg: (v) => (isObj(v) && isImg(v.url) ? {
       url: v.url, name: str(v.name), width: num(v.width, 0, 1e5, 0), height: num(v.height, 0, 1e5, 0),
-      libId: id(v.libId), enabled: v.enabled !== false, savedAt: num(v.savedAt, 0, 1e15, 0), ...film(v.video)
+      libId: id(v.libId), enabled: v.enabled !== false, savedAt: num(v.savedAt, 0, 1e15, 0), ...film(v.video), ...fx(v.fx)
     } : undefined),
     myBgs: (v) => list(v, (b) => (isImg(b.url) && id(b.id) ? {
       id: b.id, name: str(b.name) || 'Background', url: b.url, thumb: isImg(b.thumb) ? b.thumb : null,
-      width: num(b.width, 0, 1e5, 0), height: num(b.height, 0, 1e5, 0), savedAt: num(b.savedAt, 0, 1e15, 0), ...film(b.video)
+      width: num(b.width, 0, 1e5, 0), height: num(b.height, 0, 1e5, 0), savedAt: num(b.savedAt, 0, 1e15, 0), ...film(b.video), ...fx(b.fx)
     } : null)),
+    favs: (v) => (isObj(v) ? Object.fromEntries(['skins', 'bgs'].map((k) => [k, [...new Set((Array.isArray(v[k]) ? v[k] : []).filter((x) => id(x)))].slice(0, 500)])) : undefined),
     live: (v) => (isObj(v) ? {
       on: !!v.on, id: /^[a-z-]{1,40}$/.test(v.id) ? String(v.id) : 'akis', react: v.react !== false, reactIn: v.reactIn !== false, reactOut: v.reactOut !== false,
       reactClear: v.reactClear !== false, reactDanger: v.reactDanger !== false, reactDrop: v.reactDrop === true,
       strength: num(v.strength, 0, 1, 0.7), bright: num(v.bright, 0.2, 1, 0.8),
+      speed: num(v.speed, 0.2, 1, 1), soft: num(v.soft, 0, 1, 0), dim: num(v.dim, 0, 1, 0), sat: num(v.sat, 0, 1, 1),
       quality: ['low', 'normal', 'high'].includes(v.quality) ? v.quality : 'normal', color: HEX.test(v.color) ? v.color : null
     } : undefined),
     garbage: (v) => {
@@ -90,7 +115,7 @@
       const g = isObj(v.grid) ? v.grid : {}, s = isObj(v.stack) ? v.stack : {};
       return {
         gridAlpha: num(v.gridAlpha, 0, 1, 1), invert: !!v.invert, blackBorder: !!v.blackBorder,
-        bgColor: HEX.test(v.bgColor) ? v.bgColor : null,
+        bgColor: HEX.test(v.bgColor) ? v.bgColor : null, zoom: num(v.zoom, 0.5, 1.5, 1),
         grid: {
           style: g.style === 'custom' && !isImg(g.custom) ? 'default' : id(g.style) || 'default', color: HEX.test(g.color) ? g.color : null,
           cell: isImg(g.cell) ? g.cell : null, cell2: isImg(g.cell2) ? g.cell2 : null,
@@ -137,6 +162,7 @@
       if (!isObj(v)) return undefined;
       const out = {};
       for (const k of ['skipEnd', 'centerSelf', 'log', 'reloadGuard']) if (typeof v[k] === 'boolean') out[k] = v[k];
+      if (['off', 'soft', 'strong'].includes(v.calmFx)) out.calmFx = v.calmFx;
       if (typeof v.fpsCap === 'number') out.fpsCap = num(v.fpsCap, 0, 1000, 0);
       return out;
     },
@@ -153,6 +179,77 @@
   function list(v, fn) {
     return Array.isArray(v) ? v.map((x) => (isObj(x) ? fn(x) : null)).filter(Boolean) : undefined;
   }
+
+  // ---- Profiles (profiles.js): "profiles" = { list: [{ id, kind, name, savedAt, ... }] }, and for each one a key
+  // prof_<id> = { settings, files }: a copy of the settings below and of the sound files they use
+  const PROFILE_KEYS = {
+    all: ['skin', 'monoColor', 'ghostColor', 'ghostOurs', 'ghostAlpha', 'ghostPick', 'bg', 'live', 'theme', 'board', 'garbage', 'sfx', 'music', 'game', 'gameTr'],
+    sfx: ['sfx', 'music']
+  };
+  const PROFILE_ID = /^p[a-z0-9]{1,40}$/;
+  // How the music is used, without the songs themselves (they stay where they are, once)
+  const musicPart = (v) => {
+    if (!isObj(v)) return undefined;
+    const map = {}, vol = {};
+    for (const [k, x] of Object.entries(isObj(v.map) ? v.map : {})) if (id(k) && id(x)) map[k] = x;
+    for (const [k, x] of Object.entries(isObj(v.vol) ? v.vol : {})) if (id(k)) vol[k] = num(x, 0, 2, 1);
+    return {
+      enabled: !!v.enabled, mode: v.mode === 'replace' ? 'replace' : 'playlist', shuffle: v.shuffle !== false, keepMenu: !!v.keepMenu,
+      playlist: (Array.isArray(v.playlist) ? v.playlist : []).filter((x) => id(x)), map, vol
+    };
+  };
+  const profileData = (v, kind) => {
+    if (!isObj(v) || !isObj(v.settings)) return null;
+    const settings = {}, files = {};
+    for (const k of PROFILE_KEYS[kind]) {
+      if (!Object.prototype.hasOwnProperty.call(v.settings, k) || v.settings[k] == null) continue;
+      const x = (k === 'music' ? musicPart : RULES[k])(v.settings[k]);
+      if (x !== undefined) settings[k] = x;
+    }
+    for (const [k, x] of Object.entries(isObj(v.files) ? v.files : {})) if (/^sfxf_[\w-]{1,80}$/.test(k) && isSnd(x)) files[k] = x;
+    return { settings, files };
+  };
+  // One line of the list; the data it belongs to is checked apart
+  const profileEntry = (p) => {
+    if (!isObj(p) || typeof p.id !== 'string' || !PROFILE_ID.test(p.id) || !Object.prototype.hasOwnProperty.call(PROFILE_KEYS, p.kind)) return null;
+    const i = isObj(p.info) ? p.info : {};
+    return {
+      id: p.id, kind: p.kind, name: str(p.name, 40).trim() || 'Profile', savedAt: num(p.savedAt, 0, 1e15, 0), sig: str(p.sig, 80),
+      info: {
+        skin: str(i.skin, 80), bg: str(i.bg, 80), sounds: num(i.sounds, 0, 5000, 0), music: !!i.music, thumb: isImg(i.thumb) ? i.thumb : null,
+        live: typeof i.live === 'string' && /^[a-z-]{1,40}$/.test(i.live) ? i.live : null,
+        video: typeof i.video === 'string' && /^video-[\w-]{1,58}$/.test(i.video) ? i.video : null
+      }
+    };
+  };
+  const cleanProfiles = (raw, data) => {
+    let dropped = 0;
+    const list = [];
+    for (const p of isObj(raw.profiles) && Array.isArray(raw.profiles.list) ? raw.profiles.list : []) {
+      const e = profileEntry(p), key = e && 'prof_' + e.id;
+      const own = e && !data[key] && Object.prototype.hasOwnProperty.call(raw, key) ? profileData(raw[key], e.kind) : null;
+      if (!own) { dropped++; continue; }
+      list.push(e);
+      data[key] = own;
+    }
+    if (list.length) data.profiles = { list };
+    return dropped;
+  };
+  // Profiles in a file are added to the ones that are here ("now" = the "profiles" key); none is ever lost. Of the same
+  // profile the newer one stays. Changes data so that it can be saved as it is; returns how many came in.
+  const mergeProfiles = (data, now) => {
+    const here = isObj(now) && Array.isArray(now.list) ? now.list : [];
+    const list = here.slice();
+    let added = 0;
+    for (const p of data.profiles ? data.profiles.list : []) {
+      const at = list.findIndex((x) => x.id === p.id);
+      if (at >= 0 && list[at].savedAt >= p.savedAt) { delete data['prof_' + p.id]; continue; }
+      if (at >= 0) list[at] = p; else list.push(p);
+      added++;
+    }
+    if (list.length || isObj(now)) data.profiles = { ...(isObj(now) ? now : null), list }; else delete data.profiles;
+    return added;
+  };
 
   const same = (a, b) => (Array.isArray(a) && Array.isArray(b) ? a.length === b.length : true);
 
@@ -173,6 +270,7 @@
       if (!/^sfxf_[\w-]{1,80}$/.test(k)) continue;
       if (isSnd(v)) data[k] = v; else dropped++;
     }
+    dropped += cleanProfiles(raw, data);
     return { data, dropped };
   };
 
@@ -201,7 +299,7 @@
     return false;
   };
 
-  const api = { clean, lost, newer, isImg, isSnd };
+  const api = { clean, lost, newer, wallpaper, isImg, isSnd, mergeProfiles, musicPart, PROFILE_KEYS };
   if (typeof module === 'object' && module && module.exports) module.exports = api; // desktop (Node require)
   else globalThis.TSkinClean = api;
 })();

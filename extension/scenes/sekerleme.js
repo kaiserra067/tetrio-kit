@@ -32,7 +32,7 @@ vec3 scene(vec2 p, vec2 q, float C) {
   }
   // near gumdrops with sugar
   for (int i = 0; i < 2; i++) {
-    float f = float(i), s = 4.2 - f * 1.1, x = p.x * s + f * .5 + .2, k = floor(x), hh = h2(vec2(k, f + 3.)), u = fract(x) - .5, X = (k + .3 - f * .5) / s, base = 1.05 + f * .05, H = (.17 + .10 * hh) * smoothstep(-.1, .75, abs(X)) + .05;
+    float f = float(i), s = 4.2 - f * 1.1, x = p.x * s + f * .5 + .2, k = floor(x), hh = h2(vec2(k, f + 3.)), u = fract(x) - .5, X = (k + .3 - f * .5) / s, base = 1.05 + f * .05, H = (.17 + .10 * hh) * smoothstep(-.1, .75, abs(X)) + .05; if (p.y < base - H - .012) continue;
     float v = (base - p.y) / H, d = pow(pow(abs(u) * 2.05, 2.6) + pow(max(v, 0.), 2.6) + .0001, .385) - 1.;
     vec3 g = candy(hh * 1.3 + f * .3) * mix(.30, .74, clamp(v, 0., 1.)); g = mix(g, g * vec3(1.1, .5, .5), er * .5); g += .16 * smoothstep(-.25, 0., d) + .28 * smoothstep(.22, .05, length(vec2(u + .17, (v - .68) * .6)));
     vec2 z = p * 95.; float sg = h2(floor(z)); g += smoothstep(.40, .10, length(fract(z) - .5)) * step(.80, sg) * (.22 + .5 * hot * (.5 + .5 * sin(t * 2. + sg * 90.)));

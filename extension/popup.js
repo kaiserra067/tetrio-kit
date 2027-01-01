@@ -5,8 +5,12 @@ if (new URLSearchParams(location.search).has('tab')) document.body.classList.add
 if (window.tskinDesktop) document.body.classList.add('desktop');
 try { $('ver').textContent = 'v' + chrome.runtime.getManifest().version; } catch (_) { /* ignore */ }
 
-// A tab's content is filled when the tab is opened for the first time: onTab(tab, fn)
-const tabWait = new Map(), tabOpened = new Set(['skin']);
+// A tab's content is filled when the tab is opened for the first time: onTab(tab, fn). The Skin tab has three parts:
+// 'skin/skin', 'skin/garbage' and 'skin/wallpaper'
+const SUBS = ['skin', 'garbage', 'wallpaper'];
+let sub = 'skin'; // the part of the Skin tab that is open
+try { const s = localStorage.getItem('tskinSub'); if (SUBS.includes(s)) sub = s; } catch (_) { /* ignore */ }
+const tabWait = new Map(), tabOpened = new Set(['skin', 'skin/' + sub]);
 try { // the tab open last time (showTab, below)
   const t = localStorage.getItem('tskinTab');
   if (t && t !== 'skin' && document.querySelector(`section[data-tab="${t}"]`)) { tabOpened.clear(); tabOpened.add(t); }
@@ -73,6 +77,134 @@ const STYLED = [
   ['holo', 'Holo Foil', 'Crinkled foil, shifting colors', VIVID_PALETTE],
   ['firca', 'Ink Brush', 'One brush stroke on rice paper', INK_PALETTE]
 ];
+// ---- Favorites: a star on every skin and wallpaper card; the starred ones are shown again at the top ----
+// chrome.storage.local.favs = { skins: [key], bgs: [key] }. Keys: set-<preset id>, ready-<wallpaper>, live-<scene>, my-<library id>
+const favs = { skins: [], bgs: [] };
+const favItems = { skins: new Map(), bgs: new Map() }; // key -> { make: () => card (a button), on: () => is it in use }
+const FAV_BOX = { skins: 'favSkins', bgs: 'favBgs' };
+const favRead = chrome.storage.local.get('favs').then(({ favs: v }) => takeFavs(v));
+function takeFavs(v) {
+  for (const k of Object.keys(favs)) favs[k] = v && Array.isArray(v[k]) ? v[k].filter((x) => typeof x === 'string') : [];
+  for (const k of Object.keys(favs)) renderFavs(k);
+}
+function starButton(kind, key) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'star';
+  b.dataset.fav = key;
+  b.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.6l1.9 4 4.4.6-3.2 3 .8 4.4L8 11.5l-3.9 2.1.8-4.4-3.2-3 4.4-.6z"/></svg>';
+  markStar(b, favs[kind].includes(key));
+  b.addEventListener('click', (e) => { e.stopPropagation(); toggleFav(kind, key); });
+  return b;
+}
+function markStar(b, on) {
+  b.classList.toggle('on', on);
+  b.title = on ? 'Remove from favorites' : 'Add to favorites';
+  b.setAttribute('aria-label', b.title);
+  b.setAttribute('aria-pressed', String(on));
+}
+// Puts a card into a box with its star; returns the box
+function withStar(kind, key, card) {
+  const wrap = document.createElement('div');
+  wrap.className = 'libItem';
+  if (card.parentElement) card.replaceWith(wrap);
+  wrap.append(card, starButton(kind, key));
+  return wrap;
+}
+async function saveFavs() {
+  const value = { skins: [...favs.skins], bgs: [...favs.bgs] };
+  PanelSync.mine('favs', value);
+  await chrome.storage.local.set({ favs: value });
+}
+async function toggleFav(kind, key) {
+  await favRead;
+  const on = !favs[kind].includes(key);
+  favs[kind] = on ? [...favs[kind], key] : favs[kind].filter((k) => k !== key);
+  renderFavs(kind);
+  try { await saveFavs(); } catch (e) { setMsg('Couldn\'t save: ' + (e.message || e), 'err'); }
+}
+// An upload was deleted: its star goes with it
+async function dropFav(kind, key) {
+  await favRead;
+  favItems[kind].delete(key);
+  if (!favs[kind].includes(key)) return;
+  favs[kind] = favs[kind].filter((k) => k !== key);
+  renderFavs(kind);
+  await saveFavs();
+}
+const favShown = {};
+function renderFavs(kind) {
+  const box = $(FAV_BOX[kind]), items = favItems[kind];
+  const keys = favs[kind].filter((k) => items.has(k));
+  const now = keys.map((k) => k + ':' + (items.get(k).ver || '')).join('\n');
+  if (favShown[kind] !== now) { // the cards are made again only if the list changed
+    favShown[kind] = now;
+    box.replaceChildren(...keys.map((k) => withStar(kind, k, items.get(k).make())));
+  }
+  keys.forEach((k, i) => box.children[i].firstChild.classList.toggle('active', !!items.get(k).on()));
+  $(FAV_BOX[kind] + 'Hint').hidden = keys.length > 0;
+  for (const b of document.querySelectorAll(`[data-sub="${kind === 'bgs' ? 'wallpaper' : 'skin'}"] .star`)) {
+    const on = favs[kind].includes(b.dataset.fav);
+    if (on !== b.classList.contains('on')) markStar(b, on);
+  }
+}
+// Cards at the top: a skin card (picture, name, text) and a wallpaper card (picture only, name on hover)
+function favCard(name, text, thumb, use) {
+  const b = document.createElement('button'), nm = document.createElement('b'), sm = document.createElement('small');
+  b.type = 'button';
+  b.className = 'preset';
+  nm.textContent = nm.title = name;
+  sm.textContent = text;
+  b.append(thumb, nm, ...(text ? [sm] : []));
+  b.addEventListener('click', use);
+  return b;
+}
+function wallCard(name, src, use) {
+  const b = document.createElement('button'), img = document.createElement('img');
+  b.type = 'button';
+  b.className = 'pick';
+  b.title = name;
+  img.alt = name;
+  img.loading = 'lazy';
+  img.decoding = 'async';
+  img.src = src;
+  b.append(img);
+  b.addEventListener('click', use);
+  return b;
+}
+let skinInUse = 'default', bgInUse = null; // preset id or 'my-<id>' of the skin in use; key of the background in use
+let sceneCovers = false; // a live scene is shown instead of the background (live.js)
+// A ready skin: its star, and how it looks among the favorites
+function presetFav(card, name, text) {
+  const id = card.dataset.preset;
+  favItems.skins.set('set-' + id, {
+    on: () => skinInUse === id,
+    make: () => {
+      const th = document.createElement('span');
+      copyThumb(id, th);
+      const b = favCard(name, text, th, () => applyPreset(id));
+      if (card.title) b.title = card.title;
+      return b;
+    }
+  });
+  return withStar('skins', 'set-' + id, card);
+}
+// The picture of a ready skin's card, on another element
+function copyThumb(id, th) {
+  th.className = 'thumb';
+  return loadThumb(id).then(() => {
+    const src = document.querySelector(`.preset[data-preset="${id}"] .thumb`);
+    if (!src) return;
+    th.style.backgroundImage = src.style.backgroundImage;
+    th.textContent = src.textContent;
+    for (const c of ['small', 'def']) th.classList.toggle(c, src.classList.contains(c));
+  });
+}
+// The four cards written in popup.html (i18n.js has already translated them there: the English text is needed)
+for (const [id, name, text] of [['default', 'Default', "The game's own skin"], ['sade-pro', 'Clean Pro', 'Flat blocks, thin edge'], ['duz', 'Flat Color', 'Each piece in its own color'], ['mono', 'Mono', 'One color, the plainest']]) {
+  presetFav(document.querySelector(`.presets > [data-preset="${id}"]`), name, text);
+}
+
 // Pictures on the skin cards: small files made by tools/stills.js (presets/thumbs/<name>.webp), loaded when the card comes
 // into view. Without the file: the whole sheet (community skins), or the skin is drawn here (drawn skins).
 const thumbs = new Map(); // preset id -> { el, file, full: () => url of the whole sheet, done: promise }
@@ -100,7 +232,7 @@ function addThumb(id, el, name, full) {
 }
 // A long grid of cards: the first ones and the selected one, with a button for the rest
 function foldGrid(box, first) {
-  const cards = box.querySelectorAll(':scope > .preset');
+  const cards = box.querySelectorAll(':scope > .libItem');
   if (cards.length <= first + 2) return;
   cards.forEach((c, i) => c.classList.toggle('past', i >= first));
   const more = document.createElement('button');
@@ -134,7 +266,7 @@ for (const [id, name, desc, pal] of STYLED) {
   const sm = document.createElement('small');
   sm.textContent = desc;
   b.append(th, nm, sm);
-  document.querySelector('.presets').appendChild(b);
+  document.querySelector('.presets').appendChild(presetFav(b, name, desc));
 }
 foldGrid(document.querySelector('.presets'), 12);
 
@@ -203,7 +335,7 @@ for (const [id, fname, name, desc, author, license, url] of COMMUNITY) {
   const sm = document.createElement('small');
   sm.textContent = desc;
   b.append(th, nm, sm);
-  $('communityPresets').appendChild(b);
+  $('communityPresets').appendChild(presetFav(b, name, desc));
 }
 foldGrid($('communityPresets'), 8);
 
@@ -211,6 +343,8 @@ function refreshThumbs() {
   $('thumbSade').style.backgroundImage = `url(${SkinLib.flatSheet(SADE_PALETTE, 2, true).hd})`;
   $('thumbDuz').style.backgroundImage = `url(${SkinLib.flatSheet(SADE_PALETTE, 0, true).hd})`;
   $('thumbMono').style.backgroundImage = `url(${SkinLib.flatSheet(SkinLib.monoColors(monoColor), 2, true).hd})`;
+  favItems.skins.get('set-mono').ver = monoColor; // its picture changed
+  renderFavs('skins');
 }
 
 // Mono color buttons
@@ -566,6 +700,7 @@ window.PanelSync = {
 PanelSync.follow('ghostColor', (v) => { ghostColor = typeof v === 'string' ? normGhost(v) : ''; markGhostSwatch(); });
 PanelSync.follow('ghostAlpha', renderGhostAlpha);
 PanelSync.follow('monoColor', (v) => { if (v) { monoColor = v; markMonoSwatch(); refreshThumbs(); } });
+PanelSync.follow('favs', takeFavs);
 for (const k of ['skin', 'mySkins', 'myGhosts']) PanelSync.follow(k, () => renderStatusSoon());
 for (const k of ['bg', 'myBgs']) PanelSync.follow(k, () => renderBgSoon());
 PanelSync.follow('garbage', () => renderGarbage());
@@ -598,7 +733,7 @@ function drawPreview(canvasId, dataUrl, type) {
 // got: { skin, mySkins, myGhosts } if they were just read
 let statusRun = 0;
 async function renderStatus(got) {
-  if (!tabOpened.has('skin')) return; // done when the tab is opened
+  if (!tabOpened.has('skin/skin')) return; // done when it is opened
   const run = ++statusRun;
   const all = got || await chrome.storage.local.get(['skin', 'mySkins', 'myGhosts']);
   if (run !== statusRun) return; // a newer one is under way
@@ -613,11 +748,11 @@ async function renderStatus(got) {
     th.classList.add('def');
     th.textContent = 'TETR.IO';
   } else if (skin.preset) {
-    loadThumb(skin.preset).then(() => { // may not be there yet
-      const src = document.querySelector(`.preset[data-preset="${skin.preset}"] .thumb`);
-      if (!src || run !== statusRun) return;
-      th.style.backgroundImage = src.style.backgroundImage;
-      th.classList.toggle('small', src.classList.contains('small'));
+    const pic = document.createElement('span');
+    copyThumb(skin.preset, pic).then(() => { // may not be there yet
+      if (run !== statusRun) return;
+      th.style.backgroundImage = pic.style.backgroundImage;
+      th.classList.toggle('small', pic.classList.contains('small'));
     });
   } else if (skin.minos) {
     th.style.backgroundImage = `url(${skin.minos.hd})`;
@@ -628,8 +763,11 @@ async function renderStatus(got) {
   $('enabled').disabled = !skin;
   const active = !skin || (!skin.minos && !skin.preset) ? 'default' : (skin.preset || ''); // only a ghost: the game's own blocks
   document.querySelectorAll('.preset').forEach((b) => {
-    b.classList.toggle('active', b.dataset.preset === active);
+    const on = b.dataset.preset === active;
+    b.classList.toggle('active', on);
+    b.parentElement.classList.toggle('inUse', on); // stays visible in a folded grid
   });
+  skinInUse = active || (skin && skin.libId ? 'my-' + skin.libId : '');
   if (!skin) {
     $('statusTitle').textContent = 'Default skin';
     $('statusSub').textContent = 'No custom skin loaded.';
@@ -642,6 +780,7 @@ async function renderStatus(got) {
   }
   renderSkinLib(all);
   renderGhostLib(all);
+  renderFavs('skins');
 }
 
 const TYPE_SELECT = { minos: 'minoType', ghost: 'ghostType' };
@@ -744,11 +883,25 @@ const makeThumb = (url, w = 360) => new Promise((resolve) => {
 async function addBgToLib(bg) {
   if (!bg || !bg.url) return null;
   const { myBgs = [] } = await chrome.storage.local.get('myBgs');
-  const hit = myBgs.find((b) => b.url === bg.url && !b.video && !bg.video);
+  const hit = myBgs.find((b) => b.url === bg.url && (b.video && b.video.id) === (bg.video && bg.video.id) && stable(b.fx) === stable(bg.fx));
   if (hit) return hit.id;
-  const item = { id: newId(), name: bg.name || 'Background', url: bg.url, thumb: await makeThumb(bg.url), width: bg.width, height: bg.height, savedAt: Date.now(), ...(bg.video ? { video: bg.video } : null) };
+  const item = { id: newId(), name: bg.name || 'Background', url: bg.url, thumb: await makeThumb(bg.url), width: bg.width, height: bg.height, savedAt: Date.now(), ...(bg.video ? { video: bg.video } : null), ...(bg.fx ? { fx: bg.fx } : null) };
   await chrome.storage.local.set({ myBgs: [item, ...myBgs] });
   return item.id;
+}
+
+// Stores the file of a moving wallpaper; returns bg.video. The same one again gets the file that is already here (and puts it
+// back if it is gone, e.g. after a backup was loaded: backups don't contain it).
+async function storeVideo(bytes, { url, fx, type, name }) {
+  const { myBgs = [] } = await chrome.storage.local.get('myBgs');
+  const hit = myBgs.find((b) => b.video && b.url === url && b.video.type === type && b.video.size === bytes.size && stable(b.fx) === stable(fx));
+  const video = hit ? hit.video : { id: 'video-' + newId(), type, name: name.slice(0, 200), size: bytes.size };
+  if (hit) {
+    const there = await TSkinFiles.read(video.id).catch(() => null);
+    if (there && there.byteLength === bytes.size) return video;
+  }
+  await TSkinFiles.write(video.id, bytes);
+  return video;
 }
 
 // Two-step delete button: the first click shows "Delete?", a second click within 3 s deletes.
@@ -816,6 +969,7 @@ async function renderSkinLib(got) {
     mySkins.forEach((s, i) => box.children[i].firstChild.classList.toggle('active', isOn(s)));
     return;
   }
+  for (const k of favItems.skins.keys()) if (k.startsWith('my-')) favItems.skins.delete(k);
   box.textContent = '';
   $('mySkinsEmpty').style.display = mySkins.length ? 'none' : '';
   for (const s of mySkins) {
@@ -833,7 +987,9 @@ async function renderSkinLib(got) {
     sm.textContent = [s.minos.type === 'connected' ? 'Connected' : '', s.ghost ? 'with ghost' : ''].filter(Boolean).join(' · ') || 'Block skin';
     b.append(th, nm, sm);
     b.addEventListener('click', () => useLibSkin(s.id));
-    wrap.append(b, delButton(() => deleteLibSkin(s.id)));
+    const key = 'my-' + s.id, text = sm.textContent;
+    favItems.skins.set(key, { ver: s.name, on: () => skinInUse === key, make: () => favCard(s.name, text, libThumb(s.id, s.minos), () => useLibSkin(s.id)) });
+    wrap.append(b, starButton('skins', key), delButton(() => deleteLibSkin(s.id)));
     box.appendChild(wrap);
   }
 }
@@ -919,6 +1075,7 @@ async function deleteLibSkin(id) {
   const { mySkins = [], skin } = await chrome.storage.local.get(['mySkins', 'skin']);
   const s = mySkins.find((x) => x.id === id);
   await chrome.storage.local.set({ mySkins: mySkins.filter((x) => x.id !== id) });
+  await dropFav('skins', 'my-' + id);
   if (skin && !skin.preset && skin.libId === id) {
     await useDefaultSkin(); // the skin in use was deleted: back to default
     setMsg(`"${s ? s.name : 'Skin'}" deleted, switched back to the default skin. Reload the TETR.IO tab.`, 'ok');
@@ -935,6 +1092,7 @@ async function renderBgLib(got) {
     myBgs.forEach((b, i) => box.children[i].firstChild.classList.toggle('active', !!bg && bg.libId === b.id));
     return;
   }
+  for (const k of favItems.bgs.keys()) if (k.startsWith('my-')) favItems.bgs.delete(k);
   box.textContent = '';
   box.style.display = myBgs.length ? '' : 'none';
   for (const it of myBgs) {
@@ -952,25 +1110,57 @@ async function renderBgLib(got) {
     img.src = it.thumb || it.url;
     b.appendChild(img);
     b.addEventListener('click', () => useLibBg(it.id));
-    wrap.append(b, delButton(() => deleteLibBg(it.id)));
+    const key = 'my-' + it.id, src = it.thumb || it.url;
+    favItems.bgs.set(key, { ver: it.name + !!it.thumb, on: () => bgInUse === key && !sceneCovers, make: () => wallCard(it.name, src, () => useLibBg(it.id)) });
+    wrap.append(b, starButton('bgs', key), delButton(() => deleteLibBg(it.id)));
     box.appendChild(wrap);
   }
 }
 
 // Ready wallpapers: presets/bg/<id>.webp, small picture <id>-s.webp. In "bg" they have libId 'ready-<id>'.
 const READY_BGS = [
-  ['kedi-pencere', 'Window cats'],
-  ['uzay-kedi', 'Space cat'],
-  ['bulut-koyun', 'Cloud sheep'],
-  ['tavsan-ay', 'Moon bunnies'],
-  ['ayicik', 'Teddy bears'],
-  ['penguen', 'Penguins'],
-  ['mantar-orman', 'Mushroom forest'],
-  ['kurbaga', 'Pond frogs'],
-  ['cicek-tarla', 'Smiling flowers'],
-  ['dondurma', 'Ice cream mountains']
+  ['kedi-pencere', 'Window cats', 'Sweet'],
+  ['uzay-kedi', 'Space cat', 'Sweet'],
+  ['bulut-koyun', 'Cloud sheep', 'Sweet'],
+  ['tavsan-ay', 'Moon bunnies', 'Sweet'],
+  ['ayicik', 'Teddy bears', 'Sweet'],
+  ['penguen', 'Penguins', 'Sweet'],
+  ['mantar-orman', 'Mushroom forest', 'Sweet'],
+  ['kurbaga', 'Pond frogs', 'Sweet'],
+  ['cicek-tarla', 'Smiling flowers', 'Sweet'],
+  ['dondurma', 'Ice cream mountains', 'Sweet'],
+  ['ahtapot', 'Baby octopuses', 'Sweet'],
+  ['kirpi', 'Autumn hedgehogs', 'Sweet'],
+  ['panda', 'Bamboo pandas', 'Sweet'],
+  ['tilki-kar', 'Snow foxes', 'Sweet'],
+  ['boba-kafe', 'Boba friends', 'Sweet'],
+  ['pasta', 'Cake party', 'Sweet'],
+  ['ejder-bebek', 'Baby dragons', 'Sweet'],
+  ['ari-bal', 'Honey bees', 'Sweet'],
+  ['hayalet', 'Tiny ghosts', 'Sweet'],
+  ['ordek', 'Duck pond', 'Sweet'],
+  ['sis-dag', 'Misty mountains', 'Atmosphere'],
+  ['kutup-isik', 'Northern lights', 'Atmosphere'],
+  ['yagmur-sokak', 'Rainy street', 'Atmosphere'],
+  ['gun-batimi', 'Sunset sea', 'Atmosphere'],
+  ['fener-gece', 'Floating lanterns', 'Atmosphere'],
+  ['kis-orman', 'Winter forest', 'Atmosphere'],
+  ['col-gece', 'Desert night', 'Atmosphere'],
+  ['derin-deniz', 'Deep sea', 'Atmosphere'],
+  ['sakura-tapinak', 'Blossom temple', 'Atmosphere'],
+  ['samanyolu', 'Milky Way lake', 'Atmosphere'],
+  ['samuray', 'Samurai duel', 'War'],
+  ['kale-kusatma', 'Castle siege', 'War'],
+  ['viking-gemi', 'Viking fleet', 'War'],
+  ['ejder-savas', 'Dragon fire', 'War'],
+  ['tank', 'Tank battle', 'War'],
+  ['hava-savas', 'Dogfight', 'War'],
+  ['savas-alani', 'Field of swords', 'War'],
+  ['mecha', 'War mechs', 'War'],
+  ['uzay-savas', 'Space battle', 'War'],
+  ['siper', 'Night trenches', 'War']
 ];
-for (const [id, name] of READY_BGS) {
+for (const [id, name, group] of READY_BGS) {
   const wrap = document.createElement('div');
   wrap.className = 'libItem';
   const b = document.createElement('button');
@@ -985,20 +1175,61 @@ for (const [id, name] of READY_BGS) {
   img.src = `presets/bg/${id}-s.webp`;
   b.appendChild(img);
   b.addEventListener('click', () => useReadyBg(id, name));
-  wrap.append(b);
+  const key = 'ready-' + id;
+  favItems.bgs.set(key, { on: () => bgInUse === key && !sceneCovers, make: () => wallCard(name, img.getAttribute('src'), () => useReadyBg(id, name)) });
+  wrap.append(b, starButton('bgs', key));
+  wrap.dataset.group = group;
   $('readyBgs').appendChild(wrap);
+}
+// One group at a time
+function showBgGroup(group) {
+  for (const w of $('readyBgs').children) w.hidden = w.dataset.group !== group;
+  for (const c of $('readyBgGroups').children) { c.classList.toggle('active', c.dataset.group === group); c.setAttribute('aria-pressed', String(c.dataset.group === group)); }
+  try { localStorage.setItem('tskinBgGroup', group); } catch (_) { /* ignore */ }
+}
+{
+  const groups = [...new Set(READY_BGS.map((b) => b[2]))];
+  for (const g of groups) {
+    const c = document.createElement('button');
+    c.type = 'button';
+    c.className = 'chip';
+    c.textContent = g;
+    c.dataset.group = g;
+    c.addEventListener('click', () => showBgGroup(g));
+    $('readyBgGroups').appendChild(c);
+  }
+  let last = null;
+  try { last = localStorage.getItem('tskinBgGroup'); } catch (_) { /* ignore */ }
+  showBgGroup(groups.includes(last) ? last : groups[0]);
+}
+
+// A wallpaper was picked or added: the profile in use keeps it (profiles.js)
+const wallPicked = () => document.dispatchEvent(new Event('tskin:wallpaper'));
+
+// A moving scene that is on would stay in front of a picture that is picked: turned off with it
+async function sceneOff() {
+  const { live } = await chrome.storage.local.get('live');
+  return live && live.on && !String(live.id).startsWith('resim-') ? { live: { ...live, on: false } } : null;
+}
+
+// The "bg" setting for a ready wallpaper
+async function readyBg(id, name) {
+  const r = await fetch(chrome.runtime.getURL(`presets/bg/${id}.webp`));
+  if (!r.ok) throw new Error(id + ' not found');
+  const blob = await r.blob();
+  const url = await new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(new Blob([blob], { type: 'image/webp' })); // the game only takes data:image/...
+  });
+  return { url, width: 1920, height: 1080, name, libId: 'ready-' + id, enabled: true, savedAt: Date.now() };
 }
 
 async function useReadyBg(id, name) {
   try {
-    const blob = await (await fetch(chrome.runtime.getURL(`presets/bg/${id}.webp`))).blob();
-    const url = await new Promise((resolve, reject) => {
-      const r = new FileReader();
-      r.onload = () => resolve(r.result);
-      r.onerror = () => reject(r.error);
-      r.readAsDataURL(new Blob([blob], { type: 'image/webp' })); // the game only takes data:image/...
-    });
-    await chrome.storage.local.set({ bg: { url, width: 1920, height: 1080, name, libId: 'ready-' + id, enabled: true, savedAt: Date.now() } });
+    await chrome.storage.local.set({ bg: await readyBg(id, name), ...await sceneOff() });
+    wallPicked();
     setMsg(`Background "${name}" selected. Reload the TETR.IO tab.`, 'ok');
   } catch (e) {
     setMsg('Couldn\'t save the background: ' + (e.message || e), 'err');
@@ -1010,16 +1241,18 @@ async function useLibBg(id) {
   const { myBgs = [] } = await chrome.storage.local.get('myBgs');
   const it = myBgs.find((x) => x.id === id);
   if (!it) return;
-  await chrome.storage.local.set({ bg: { url: it.url, width: it.width, height: it.height, name: it.name, libId: it.id, enabled: true, savedAt: Date.now(), ...(it.video ? { video: it.video } : null) } });
+  await chrome.storage.local.set({ bg: { url: it.url, width: it.width, height: it.height, name: it.name, libId: it.id, enabled: true, savedAt: Date.now(), ...(it.video ? { video: it.video } : null), ...(it.fx ? { fx: it.fx } : null) }, ...(it.video || it.fx ? null : await sceneOff()) });
+  wallPicked();
   setMsg(`Background "${it.name}" selected. Reload the TETR.IO tab.`, 'ok');
   await renderBg();
-  if (it.video) document.dispatchEvent(new CustomEvent('tskin:live-video', { detail: { keep: true } }));
+  if (it.video || it.fx) document.dispatchEvent(new CustomEvent('tskin:live-video', { detail: { keep: true, fx: !!it.fx } }));
 }
 
 async function deleteLibBg(id) {
   const { myBgs = [], bg } = await chrome.storage.local.get(['myBgs', 'bg']);
   const it = myBgs.find((x) => x.id === id);
   await chrome.storage.local.set({ myBgs: myBgs.filter((x) => x.id !== id) });
+  await dropFav('bgs', 'my-' + id);
   if (bg && bg.libId === id) {
     await chrome.storage.local.remove('bg'); // the background in use was deleted: the game's own backgrounds
     setMsg(`"${it ? it.name : 'Background'}" deleted; the game's own backgrounds will return. Reload the TETR.IO tab.`, 'ok');
@@ -1153,22 +1386,45 @@ function showTab(id) {
   });
   document.querySelectorAll('section[data-tab]').forEach((s) => s.classList.toggle('on', s.dataset.tab === id));
   try { localStorage.setItem('tskinTab', id); } catch (_) { /* ignore */ }
+  $('skinSubs').hidden = id !== 'skin';
+  openTab(id);
+  if (id === 'skin') openTab('skin/' + sub);
+}
+function openTab(id) {
   tabOpened.add(id);
   const wait = tabWait.get(id) || [];
   tabWait.delete(id);
   for (const fn of wait) fn();
 }
+// The parts of the Skin tab
+function showSub(id) {
+  const moved = sub !== id;
+  sub = id;
+  for (const b of $('skinSubs').children) {
+    b.classList.toggle('on', b.dataset.subtab === id);
+    b.setAttribute('aria-selected', String(b.dataset.subtab === id));
+    b.tabIndex = b.dataset.subtab === id ? 0 : -1;
+  }
+  for (const d of document.querySelectorAll('[data-sub]')) d.hidden = d.dataset.sub !== id;
+  try { localStorage.setItem('tskinSub', id); } catch (_) { /* ignore */ }
+  if (tabOpened.has('skin')) openTab('skin/' + id);
+  if (moved) scrollTo(0, 0);
+}
 document.querySelectorAll('nav.tabs button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+for (const b of $('skinSubs').children) b.addEventListener('click', () => showSub(b.dataset.subtab));
 // Left / right arrows, Home and End move between tabs
-document.querySelector('nav.tabs').addEventListener('keydown', (e) => {
-  const all = [...document.querySelectorAll('nav.tabs button')];
-  const i = all.indexOf(document.activeElement);
-  const to = { ArrowRight: (i + 1) % all.length, ArrowLeft: (i + all.length - 1) % all.length, Home: 0, End: all.length - 1 }[e.key];
-  if (i < 0 || to === undefined) return;
-  e.preventDefault();
-  showTab(all[to].dataset.tab);
-  all[to].focus();
-});
+for (const [bar, show] of [[document.querySelector('nav.tabs'), (b) => showTab(b.dataset.tab)], [$('skinSubs'), (b) => showSub(b.dataset.subtab)]]) {
+  bar.addEventListener('keydown', (e) => {
+    const all = [...bar.querySelectorAll('button')];
+    const i = all.indexOf(document.activeElement);
+    const to = { ArrowRight: (i + 1) % all.length, ArrowLeft: (i + all.length - 1) % all.length, Home: 0, End: all.length - 1 }[e.key];
+    if (i < 0 || to === undefined) return;
+    e.preventDefault();
+    show(all[to]);
+    all[to].focus();
+  });
+}
+showSub(sub);
 try {
   const last = localStorage.getItem('tskinTab');
   if (last && document.querySelector(`section[data-tab="${last}"]`)) showTab(last);
@@ -1212,12 +1468,12 @@ function bgFromFile(file) {
 }
 
 async function renderBg(got) {
-  if (!tabOpened.has('skin')) return; // done when the tab is opened
+  if (!tabOpened.has('skin/wallpaper')) return; // done when it is opened
   const all = got || await chrome.storage.local.get(['bg', 'myBgs']);
   const { bg } = all;
   // live.js shows the picture in the "Your picture" scenes
   const mine = bg && (all.myBgs || []).find((b) => b.id === bg.libId);
-  window.TSkinPicture = bg && bg.url ? { url: bg.url, thumb: (mine && mine.thumb) || bg.url, video: bg.video || null } : null;
+  window.TSkinPicture = bg && bg.url ? { url: bg.url, thumb: (mine && mine.thumb) || bg.url, video: bg.video || null, fx: bg.fx || null, name: bg.name } : null;
   document.dispatchEvent(new Event('tskin:picture'));
   $('bgPreview').classList.toggle('show', !!bg);
   $('bgEnabled').checked = bg ? bg.enabled !== false : true;
@@ -1227,12 +1483,14 @@ async function renderBg(got) {
   if (bg) {
     // If it's in the list, the large preview is hidden (no need to decode the full image for nothing)
     if (bg.libId) $('bgImg').removeAttribute('src'); else $('bgImg').src = bg.url;
-    const kb = Math.round((bg.video ? bg.video.size : bg.url.length * 0.75) / 1024);
+    const kb = Math.round(((bg.video ? bg.video.size : bg.url.length * 0.75) + (bg.fx ? bg.fx.layers.join('').length * 0.75 : 0)) / 1024);
     $('bgMeta').textContent = `${bg.name || 'Background'} · ${bg.width}×${bg.height} · ~${kb} KB` +
       (bg.enabled === false ? ' · OFF' : '');
   }
   for (const b of $('readyBgs').querySelectorAll('.pick')) b.classList.toggle('active', !!bg && bg.libId === 'ready-' + b.dataset.ready);
-  renderBgLib(all);
+  bgInUse = bg && bg.libId ? (String(bg.libId).startsWith('ready-') ? bg.libId : 'my-' + bg.libId) : null;
+  await renderBgLib(all);
+  renderFavs('bgs');
 }
 
 // ---- Moving wallpaper: MP4, WebM or GIF ----
@@ -1277,12 +1535,13 @@ async function handleMovingFile(file) {
   let still = null;
   try { still = type === 'image/gif' ? await bgFromFile(file) : await videoStill(file, type); } catch (_) { /* below */ }
   if (!still) { setMsg('This file can\'t be played. Try an MP4 (H.264) or WebM video.', 'err'); return; }
-  const video = { id: 'video-' + newId(), type, name: file.name.slice(0, 200), size: file.size };
+  let video = null;
   try {
-    await TSkinFiles.write(video.id, file);
+    video = await storeVideo(file, { url: still.url, type, name: file.name });
     const bg = { ...still, name: file.name.replace(/\.[^.]+$/, ''), enabled: true, savedAt: Date.now(), video };
     bg.libId = await addBgToLib(bg);
     await chrome.storage.local.set({ bg });
+    wallPicked();
   } catch (_) {
     await dropVideo(video);
     setMsg('Couldn\'t save the moving wallpaper. Is the disk full?', 'err');
@@ -1293,23 +1552,92 @@ async function handleMovingFile(file) {
   setMsg('Moving wallpaper saved and turned on. Reload the TETR.IO tab.', 'ok');
 }
 
-// Deletes the file unless a background still uses it
+// ---- Special wallpaper: a .rakbg file, a picture or video together with its own effects (clean.js "wallpaper") ----
+// Becomes an ordinary background of the library with bg.fx = { glsl, color, warp, layers, by, desc }; the live background
+// "Special wallpaper" (resim-ozel) draws it. It stays on this computer; only a backup the player makes contains it.
+const isSpecial = (f) => /\.rakbg$/i.test(f.name);
+const imageSize = (url) => new Promise((resolve, reject) => {
+  const img = new Image();
+  img.onload = () => (img.naturalWidth ? resolve({ width: img.naturalWidth, height: img.naturalHeight }) : reject(new Error('empty')));
+  img.onerror = () => reject(new Error('unreadable'));
+  img.src = url;
+});
+// Draws it once, small: effects this graphics card can't run are refused here and not in the game
+const fxWorks = (bg) => new Promise((resolve) => {
+  const el = document.createElement('script');
+  const test = () => {
+    el.remove();
+    let ok = false;
+    try {
+      const c = document.createElement('canvas');
+      c.width = 320;
+      c.height = 180;
+      const scene = TSkinLive.create(c, 'resim-ozel', { image: bg.url, fx: bg.fx });
+      ok = !!scene && scene.frame(1) && scene.state() === 'ready';
+      if (scene) scene.destroy();
+    } catch (_) { /* not usable */ }
+    resolve(ok);
+  };
+  if (TSkinLive.has('resim-ozel')) { test(); return; }
+  el.onload = el.onerror = test;
+  el.src = 'scenes/resim-ozel.js';
+  document.head.appendChild(el);
+});
+
+async function handleSpecialFile(file) {
+  if (!file) return;
+  $('bgSpecialFile').value = '';
+  if (!isSpecial(file)) { setMsg('Only special wallpaper files (.rakbg) can be loaded here.', 'err'); return; }
+  if (file.size > 100 * 1024 * 1024) { setMsg('This file is too large. A special wallpaper can be up to 100 MB.', 'err'); return; }
+  setMsg('Loading special wallpaper…');
+  let w = null, size = null;
+  try {
+    w = TSkinClean.wallpaper(JSON.parse(await file.text()));
+    size = w && await imageSize(w.url);
+    if (w) for (const l of w.fx.layers) await imageSize(l);
+  } catch (_) { w = null; }
+  if (!w) { setMsg('This special wallpaper file is damaged or was made for a newer version.', 'err'); return; }
+  if (!await fxWorks(w)) { setMsg('This wallpaper\'s effects don\'t work on this graphics card.', 'err'); return; }
+  let video = null;
+  try {
+    if (w.video) {
+      const bytes = new Blob([Uint8Array.from(atob(w.video.data), (c) => c.charCodeAt(0))], { type: w.video.type });
+      video = await storeVideo(bytes, { url: w.url, fx: w.fx, type: w.video.type, name: w.name });
+    }
+    const bg = { url: w.url, ...size, name: w.name, enabled: true, savedAt: Date.now(), fx: w.fx, ...(video ? { video } : null) };
+    bg.libId = await addBgToLib(bg);
+    await chrome.storage.local.set({ bg });
+    wallPicked();
+  } catch (_) {
+    if (video) await dropVideo(video);
+    setMsg('Couldn\'t save the special wallpaper. Is the disk full?', 'err');
+    return;
+  }
+  await renderBg();
+  document.dispatchEvent(new CustomEvent('tskin:live-video', { detail: { fx: true, msg: 'Special wallpaper saved and turned on.' } }));
+  setMsg('Special wallpaper saved and turned on. Reload the TETR.IO tab.', 'ok');
+}
+
+// Deletes the file unless a background or a profile still uses it
 async function dropVideo(video) {
   if (!video || !video.id) return;
-  const { bg, myBgs = [] } = await chrome.storage.local.get(['bg', 'myBgs']);
+  const { bg, myBgs = [], profiles } = await chrome.storage.local.get(['bg', 'myBgs', 'profiles']);
   if ([bg, ...myBgs].some((b) => b && b.video && b.video.id === video.id)) return;
+  if (profiles && [...(profiles.list || []).map((p) => p.info), ...Object.values(profiles.undo || {})].some((p) => p && p.video === video.id)) return;
   await TSkinFiles.remove(video.id).catch(() => {});
 }
 
 async function handleBgFile(file) {
   if (!file) return;
+  if (isSpecial(file)) { $('bgFile').value = ''; handleSpecialFile(file); return; }
   if (movingType(file)) { $('bgFile').value = ''; handleMovingFile(file); return; }
   setMsg('Processing background…');
   try {
     const res = await bgFromFile(file);
     const bg = { ...res, name: file.name.replace(/\.[^.]+$/, ''), enabled: true, savedAt: Date.now() };
     bg.libId = await addBgToLib(bg);
-    await chrome.storage.local.set({ bg });
+    await chrome.storage.local.set({ bg, ...await sceneOff() });
+    wallPicked();
     setMsg('Background saved and added to the list. Reload the TETR.IO tab.', 'ok');
   } catch (e) {
     setMsg('Couldn\'t save the background: ' + (e.message || e), 'err');
@@ -1318,7 +1646,7 @@ async function handleBgFile(file) {
   renderBg();
 }
 
-for (const [box, input, take] of [['bgDrop', 'bgFile', handleBgFile], ['bgVideoDrop', 'bgVideoFile', handleMovingFile]]) {
+for (const [box, input, take] of [['bgDrop', 'bgFile', handleBgFile], ['bgVideoDrop', 'bgVideoFile', handleMovingFile], ['bgSpecialDrop', 'bgSpecialFile', handleSpecialFile]]) {
   const label = $(box);
   $(input).addEventListener('change', () => take($(input).files[0]));
   ['dragenter', 'dragover'].forEach((ev) => label.addEventListener(ev, (e) => {
@@ -1437,7 +1765,7 @@ async function drawGbThumb(canvas, id, garbage) {
 
 let gbButtonsBuilt = false;
 async function renderGarbage(got) {
-  if (!tabOpened.has('skin')) return; // done when the tab is opened
+  if (!tabOpened.has('skin/garbage')) return; // done when it is opened
   const garbage = normGarbage((got || await chrome.storage.local.get('garbage')).garbage);
   const active = garbage && garbage.preset ? garbage.preset : 'default';
   const box = $('gbPresets');
@@ -1617,12 +1945,15 @@ $('gbEnabled').addEventListener('change', async () => {
   setMsg(garbage.enabled ? 'Garbage skin turned on. Reload the TETR.IO tab.' : 'Garbage skin turned off. Reload the TETR.IO tab.', 'ok');
 });
 
-onTab('skin', async () => {
-  const keys = ['skin', 'mySkins', 'myGhosts', 'bg', 'myBgs', 'garbage'];
+// Each part reads only what it shows: the pictures of the backgrounds can be many megabytes
+const fillPart = async (keys, show) => {
   let all = await chrome.storage.local.get(keys);
   if (await migrateLib(all).catch(() => true)) all = await chrome.storage.local.get(keys);
+  show(all);
+};
+onTab('skin/skin', () => fillPart(['skin', 'mySkins', 'myGhosts'], (all) => {
   if (!skinRead) skinRead = Promise.resolve(all);
   renderStatus(all);
-  renderBg(all);
-  requestIdleCallback(() => renderGarbage(), { timeout: 300 });
-});
+}));
+onTab('skin/garbage', () => renderGarbage());
+onTab('skin/wallpaper', () => fillPart(['bg', 'myBgs'], renderBg));

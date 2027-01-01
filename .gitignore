@@ -1,5 +1,6 @@
 _metadata/
 log.txt
 *.zip
+*.rakbg
 dist/
 CLAUDE.local.md

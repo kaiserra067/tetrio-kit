@@ -40,6 +40,7 @@ Browser extension (MV3) and desktop mod with the same code. Plain JS, no build s
 
 | Feature | File | grep |
 |---|---|---|
+| Parts of the Skin tab; favorites (`favs`) | popup.js, live.js | `showSub`, `data-sub`, `fillPart`; `favItems`, `starButton`, `renderFavs` |
 | Skins | popup.js | `PRESETS`, `STYLED`, `COMMUNITY`, `applyPreset` |
 | Mono and ghost color | popup.js | `setMonoColor`, `setGhostColor`, `GHOST_STYLES` |
 | Uploads | popup.js | `handleFile`, `renderSkinLib`, `renderGhostLib`, `renderBgLib` |
@@ -47,7 +48,13 @@ Browser extension (MV3) and desktop mod with the same code. Plain JS, no build s
 | Tabs, status, sync between panels | popup.js | `showTab`, `renderStatus`, `GAME_KEYS`, `PanelSync` |
 | Drawing blocks | skinlib.js | `CELL_STYLES`, `styledSheet`, `garbageTiles` |
 | Live backgrounds | live.js (panel), livebg.js (engine and `LIST`), scenes/<id>.js (one shader each) | `play`, `LIST`, `create`, `add` |
+| Easy on the eyes | live.js, livebg.js; the game's own effects: general.js, inject.js | `EASE`, `uE`, `o.speed`; `calmFx`, `FX_CAPS` |
+| Moving wallpapers in the ready list | live.js | `MOVING` |
+| Special wallpaper files (.rakbg) | popup.js, clean.js, live.js, livebg.js | `handleSpecialFile`, `wallpaper`, `OWN`, `opts.fx` |
+| B2B tension in a scene (`uS`) | livebg.js, inject.js, live.js | `chain`, `chained`; `readChain`, `noteBoard`; `liveTryChain` |
 | Board | board.js | `GRID_STYLES`, `setGridStyle`, `renderPreview` |
+| Board size and its preview | board.js | `setZoom`, `drawZoom`; in game `boardZoom`, `besideZoom` (inject.js) |
+| Profiles, sound profiles, ready profiles | profiles.js | `put`, `keepUndo`, `READY`, `keepWall` (the wallpaper goes into the profile in use); checks in clean.js `PROFILE_KEYS`, `mergeProfiles`; desktop files `PROF_KEY` |
 | Designs | theme.js | `THEMES`, `drawScene`, `drawCard` |
 | Sounds, combo maker | sfx.js, combogen.js | `applySoundPreset`, `makeRow`, `makeSet` |
 | Music | music.js | `renderMap`, `addFiles`, `integratedLufs` |
@@ -80,11 +87,13 @@ Script order in popup.html matters: `popup.js` defines `$`, `setMsg` and `PanelS
 3. `payload.js` `buildFrom` with the default, `clean.js` `RULES.game`, then use `data.game.x` in `inject.js`.
 4. One row per text in `i18n-data.js`.
 
-A new top-level storage key also needs `KEYS` (payload.js), `GAME_KEYS` (popup.js), a `RULES` entry (clean.js) and `PanelSync`.
+A new top-level storage key also needs `KEYS` (payload.js), `GAME_KEYS` (popup.js), a `RULES` entry and, if profiles should keep it, `PROFILE_KEYS` (clean.js) and `PanelSync`.
 
 **Texts:** `i18n-data.js` rows are `[en, tr, de, ru, zh, ja, ko]`; the exact English text is the key, `{0}` is a placeholder. `gamelang-data.js` is one line per text, `en|tr|de|ru|zh|ja|ko`, `#` = a number.
 
 **New live scene:** `scenes/<id>.js` (copy a short one), a row in `LIST` (livebg.js), i18n rows for name and description, `node tools/stills.js` (needs Edge; makes the small pictures in `presets/live/` and `presets/thumbs/`), `build.py sync` (also writes the manifest's scene list). Ids starting with `resim-` draw the player's own picture (`image: true`). A moving wallpaper (MP4, WebM, GIF) is `bg.video` with a still in `bg.url`; its file goes through the music file store (`TSkinFiles`, ids `video-*`). Cute grid patterns: `MOTIFS` in board.js; ready wallpapers: `READY_BGS` in popup.js and `presets/bg/`.
+
+**Special wallpaper (.rakbg):** a picture or video with its own `scene()` GLSL and up to 3 layers, made with `node tools/wallpaper.js <folder>` (format at the top of that file). In storage it is a background with `bg.fx`; the scene `resim-ozel` draws it. For private or copyrighted pictures: keep sources and the file outside the repo.
 
 **New community skin:** only CC0 / CC BY art; 512x512 PNG in `presets/skins/`, a row in `COMMUNITY`, `CREDITS.txt`, preview in `docs/skins/`, `README.md`, i18n rows, the count in `tests/kit.test.js`, then `node tools/stills.js`.
 

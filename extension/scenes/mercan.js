@@ -43,14 +43,15 @@ float shade(vec2 p, vec4 e) { // the shadow of something very large
 vec3 scene(vec2 p, vec2 q, float C) {
   float t = uT, T = uT + uW, li = min(uL.x, 1.2), er = min(li, 1.), heat = uL.z, sd = p.x < 0. ? -1. : 1., ax = abs(p.x), wv = outw(length(q)), glow = min(1.3, heat * .8 + uX.x * .6 + uX.w);
   vec3 sun = mix(vec3(.62, 1., .94), vec3(1., .42, .32), er * .7);
-  vec3 c = mix(vec3(.050, .300, .360), vec3(.006, .050, .110), smoothstep(-.10, .80, p.y)) * mix(vec3(1.), vec3(2.3, .36, .40), er * .8);
+  vec3 c = mix(vec3(.050, .300, .360), vec3(.006, .050, .110), smoothstep(-.10, .80, p.y)) * mix(vec3(1.), vec3(2.4, .60, .60), er * .75);
+  if (p.y < .966 - .24 * smoothstep(.25, 1., ax)) { // below this the reef covers everything
   // shafts and the surface from below
   float sx = p.x * 1.1 - p.y * .30, ry = vn(vec2(sx * 6. + t * .07, t * .10)) * vn(vec2(sx * 15. - t * .09, 5. + t * .06));
   c += sun * ry * exp(-p.y * 1.9) * (.62 + glow * .25);
-  float cz = 1. / (p.y + .10), ca = 0.; if (p.y < .62) { ca = vn(vec2(p.x * cz * .9 + t * .10, cz * 1.7 - t * .16)) + vn(vec2(p.x * cz * 1.7 - t * .13, cz * 2.9 + 7.)); c += sun * pow(1. - abs(ca - 1.), 9.) * exp(-p.y * 9.) * .55; }
-  c = mix(c, vec3(dot(c, vec3(.45))) * vec3(1.35, .30, .28), er * .75);
+  float cz = 1. / (p.y + .10), ca = 0.; if (p.y < .42) { ca = vn(vec2(p.x * cz * .9 + t * .10, cz * 1.7 - t * .16)) + vn(vec2(p.x * cz * 1.7 - t * .13, cz * 2.9 + 7.)); c += sun * pow(1. - abs(ca - 1.), 9.) * exp(-p.y * 9.) * .55; }
+  c = mix(c, vec3(dot(c, vec3(.45))) * vec3(1.35, .42, .38), er * .65);
   // far reef
-  float fr = .80 - .16 * smoothstep(.25, .95, ax) - .06 * vn(vec2(p.x * 6., 3.)) - .025 * vn(vec2(p.x * 24., 5.)); c = mix(c, c * .52 + vec3(.004, .022, .045), smoothstep(0., .008, p.y - fr));
+  if (p.y > .54) { float fr = .80 - .16 * smoothstep(.25, .95, ax) - .06 * vn(vec2(p.x * 6., 3.)) - .025 * vn(vec2(p.x * 24., 5.)); c = mix(c, c * .52 + vec3(.004, .022, .045), smoothstep(0., .008, p.y - fr)); }
   // the school: a flock in formation, one on each side
   float dart = env(uO0, 1.) + env(uO1, 1.), hu = T * .20 + sd * 1.3, vx = clamp(cos(hu) * 5., -1., 1.), dir = vx;
   vec2 cc = vec2(sd * (.62 + dart * .10) + .12 * sin(hu), .37 + sd * .05 + .10 * sin(T * .13 + sd) - dart * .05 + er * .05), v = p - cc;
@@ -67,20 +68,23 @@ vec3 scene(vec2 p, vec2 q, float C) {
     if (m > msk) { msk = m; lum = (.40 + .75 * max(fla, 0.) + dart * .40) * (.75 + .5 * smoothstep(.2, -.2, o.y)) * (1. - ey * .85) * (1. - f * .28); }
   }
   c = mix(c, mix(uAc, vec3(.80, 1., 1.), .30 + .25 * dart) * lum * mix(vec3(1.), vec3(1.1, .45, .40), er * .75), msk * .95);
+  }
   // reef
+  float cau = -1.;
   for (int i = 0; i < 3; i++) {
-    float f = float(i), sc = 5.3 - f * 1.15; if (i < 2 && p.y > .957 + f * .055 - (.24 - f * .06) * smoothstep(.25, 1., ax)) continue; // the next row covers this one here
+    float f = float(i), sc = 5.3 - f * 1.15; if (i < 2 && p.y > .957 + f * .055 - (.24 - f * .06) * smoothstep(.25, 1., ax) || p.y < .895 + f * .055 - (.30 - f * .06) * smoothstep(.25, 1., ax) - .30) continue; // the next row covers this one here
     float x = p.x * sc + f * 3.37, id = floor(x), h = h2(vec2(id, 7. + f)), ty = h2(vec2(id, 31. + f * 3.)), sz = .60 + .22 * h;
     float cx = (id + .5 - f * 3.37) / sc, gy = .895 + f * .055 - (.30 - f * .06) * smoothstep(.25, 1., abs(cx)), hy = .895 + f * .055 - (.30 - f * .06) * smoothstep(.25, 1., ax) - .035 * vn(vec2(p.x * 9., f)) - .014 * vn(vec2(p.x * 31., f));
     if (p.y < hy - .35) continue;
-    float cau = pow(1. - abs(vn(p * 9. + vec2(t * .16, -t * .10)) + vn(p * 14. - vec2(t * .13, 0.)) - 1.), 5.), dp = .42 + .29 * f;
+    if (cau < 0.) cau = pow(1. - abs(vn(p * 9. + vec2(t * .16, -t * .10)) + vn(p * 14. - vec2(t * .13, 0.)) - 1.), 5.);
+    float dp = .42 + .29 * f;
     {
       vec2 v2 = vec2(x - id - .5, (gy + .02 - p.y) * sc) / sz; v2.x += sin(t * .55 + id * 2. + v2.y * 1.5) * .05 * max(v2.y, 0.) * step(ty, .58);
-      vec3 k = coral(v2, ty, h);
+      vec3 k = abs(v2.x) < 1.05 && v2.y < 1.5 ? coral(v2, ty, h) : vec3(0.); if (k.x > 0.) {
       vec3 hue = .55 + .45 * cos(6.283 * (vec3(0., .36, .64) + h2(vec2(id, 90. + f)) * .95 - .10)); hue = mix(hue, vec3(1., .42, .30), .22);
       vec3 cc2 = hue * k.y * (.50 + .34 * cau) * dp + mix(hue, vec3(1.), .4) * k.z * k.z * (.10 + glow * .75 + wv * .8) * dp;
       cc2 = mix(cc2, vec3(.03, .15, .23), .46 - f * .21);
-      cc2 = mix(cc2, cc2 * vec3(1.1, .40, .45), er * .75); c = mix(c, cc2, k.x);
+      cc2 = mix(cc2, cc2 * vec3(1.1, .40, .45), er * .75); c = mix(c, cc2, k.x); }
     }
     if (p.y < hy) continue;
     float ro = vn(p * 17. + f * 5.), rk = smoothstep(0., .006, p.y - hy);

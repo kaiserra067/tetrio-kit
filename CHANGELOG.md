@@ -1,5 +1,51 @@
 # Changelog
 
+## 1.19.0
+
+**New**
+- The Skin tab has three parts at the top: *Skin*, *Garbage* and *Wallpaper*.
+- *Favorites*: a star on every skin and wallpaper, your own uploads too. Starred ones are shown at the top.
+- Special wallpapers (`.rakbg`) can show your B2B chain: tension that grows with every 5, and a break of its own. It follows your
+  own game, or the one you watch. Two buttons below the preview let you try it.
+
+**Better**
+- A wallpaper you pick, add or adjust while a profile is in use is saved in that profile right away, so it is still there after
+  switching to another profile and back. Profiles show the picture of their wallpaper.
+- Loading the same moving or special wallpaper again doesn't store a second copy, and gives back a video that is missing after
+  a backup was loaded.
+- Picking a picture of your own turns off a live scene that would cover it, as the ready wallpapers already did.
+- The settings window reads only the part you open: less memory with many wallpapers.
+
+## 1.18.0
+
+**New**
+- *Special wallpapers*: load a `.rakbg` file (Skin tab, *Background*), a picture or video with up to three layers and effects made
+  just for it, which react to your match like the live backgrounds. The file stays on your computer and isn't part of the add-on.
+  `tools/wallpaper.js` makes such files.
+
+## 1.17.0
+
+**New**
+- 9 new moving wallpapers: three sweet, three atmospheric and three about war. They come first in the ready wallpapers.
+- *Easy on the eyes*: calmer live backgrounds with one press, or by hand (speed, softer flashes, darker behind the board, color).
+  *Game effects* (Game tab) does the same for the game's own shaking, glow, flashes and particles.
+
+**Better**
+- The live backgrounds are lighter for the graphics card, the plainest ones were redrawn, and hard flashes are softer.
+- 30 of the 40 ready wallpapers were redrawn or touched up.
+
+## 1.16.0
+
+**New**
+- *Profiles* (a tab of its own): save your whole setup under a name and switch with one click. The last switch can be undone, and
+  three ready profiles (Sweet, Atmosphere, War) set a finished look.
+- *Sound profiles* (Sounds tab): the same for your sounds and how your music is used, without touching the skin or the board.
+- *Board size* (Board tab): makes your board smaller or larger, from 50% to 150%, with a live preview beside it. In matches with
+  others the opponents keep their place, or share what is left beside a larger board.
+- 30 new ready wallpapers: 10 sweet, 10 atmospheric and 10 about war. They are now sorted into these three groups.
+
+Profiles are part of the settings backup; importing one adds its profiles to yours.
+
 ## 1.15.0
 
 **New**

@@ -2,10 +2,11 @@
 // the same file draws them in the game. A scene's code (scenes/<id>.js) is loaded when it is played for the first time;
 // the cards only show ready pictures (presets/live/<id>.webp, made by tools/stills.js).
 // Settings are kept in chrome.storage.local.live:
-// { on, id, react, reactIn, reactOut, reactClear, reactDanger, reactDrop, strength, bright, quality, color }
+// { on, id, react, reactIn, reactOut, reactClear, reactDanger, reactDrop, strength, bright, speed, soft, dim, sat, quality, color }
 //   react     reacts at all; reactIn: damage that lands on you, reactOut: attacks you send,
 //             reactClear: lines, combos, all clears, reactDanger: high stack, reactDrop: every piece
 //   strength  0..1, how strongly it reacts; bright 0.2..1
+//   speed, soft, dim, sat   easy on the eyes: motion 0.2..1, softer flashes 0..1, darker behind the board 0..1, colors 0..1
 //   color     '#rrggbb' or null (the scene's own)
 (() => {
   const box = $('liveCards');
@@ -14,17 +15,29 @@
 
   const DEFAULTS = {
     on: false, id: Live.LIST[0].id, react: true, reactIn: true, reactOut: true, reactClear: true, reactDanger: true, reactDrop: false,
-    strength: 0.7, bright: 0.8, quality: 'normal', color: null
+    strength: 0.7, bright: 0.8, speed: 1, soft: 0, dim: 0, sat: 1, quality: 'normal', color: null
   };
+  // "Easy on the eyes": one press sets them all
+  const EASE = {
+    full: { strength: 0.7, bright: 0.8, speed: 1, soft: 0, dim: 0, sat: 1 },
+    soft: { strength: 0.45, bright: 0.65, speed: 0.7, soft: 0.5, dim: 0.4, sat: 0.85 },
+    calm: { strength: 0.2, bright: 0.7, speed: 0.4, soft: 0.9, dim: 0.6, sat: 0.65 }
+  };
+  const SLIDERS = [['liveStrength', 'strength'], ['liveBright', 'bright'], ['liveSpeed', 'speed'], ['liveSoft', 'soft'], ['liveDim', 'dim'], ['liveSat', 'sat']];
   let live = { ...DEFAULTS };
   const sceneOf = (id) => Live.LIST.find((s) => s.id === id) || Live.LIST[0];
   const usesPicture = (id) => id.startsWith('resim-');
-  const picture = () => window.TSkinPicture || null; // { url, thumb } of the player's background (popup.js renderBg)
+  const picture = () => window.TSkinPicture || null; // { url, thumb, video, fx, name } of the player's background (popup.js renderBg)
+  // "Special wallpaper": its effects, name and color come from the wallpaper file (.rakbg); without one it isn't offered
+  const OWN = 'resim-ozel';
+  const fxOf = (id) => (id === OWN && picture() && picture().fx) || undefined;
+  const offered = (s) => s.id !== OWN || !!fxOf(OWN) || (live.on && live.id === OWN);
 
   const save = async (msg) => {
     PanelSync.mine('live', live);
     await chrome.storage.local.set({ live });
     render();
+    if (live.on) wallPicked(); // turning it off is no choice of a wallpaper (popup.js)
     if (msg) setMsg(msg + ' Reload the TETR.IO tab.', 'ok');
   };
   const select = (id, msg) => {
@@ -35,8 +48,9 @@
 
   // A moving wallpaper was uploaded or picked (popup.js): show it
   document.addEventListener('tskin:live-video', (e) => {
-    if (e.detail && e.detail.keep && live.on && usesPicture(live.id)) return;
-    select('resim-sade', e.detail && e.detail.msg);
+    const d = e.detail || {};
+    if (d.keep && !d.fx && live.on && usesPicture(live.id) && live.id !== OWN) return;
+    select(d.fx ? OWN : 'resim-sade', d.msg);
   });
 
   // ---- Playing a scene ----
@@ -66,11 +80,11 @@
       if (scene.frame(now / 1000) && !shown) { shown = true; if (first) first(); }
     };
     raf = requestAnimationFrame(tick);
-    return { id, set: scene.set, hit: scene.hit, stop() { cancelAnimationFrame(raf); scene.destroy(); } };
+    return { id, set: scene.set, hit: scene.hit, chain: scene.chain, chained: scene.chained, stop() { cancelAnimationFrame(raf); scene.destroy(); } };
   };
 
   // ---- Cards ----
-  const cards = new Map(); // id -> { b, img, s }
+  const cards = new Map(); // id -> { b, w, img, s }; w: the box with the card and its star
   for (const s of Live.LIST) {
     const b = document.createElement('button');
     b.type = 'button';
@@ -90,13 +104,53 @@
     nm.textContent = s.name;
     b.append(tile, nm);
     b.addEventListener('click', () => select(s.id));
-    box.appendChild(b);
-    cards.set(s.id, { b, img, s });
+    let w = b;
+    if (s.id !== OWN) { // the special ones are in the player's own list, with a star there
+      const key = 'live-' + s.id;
+      w = withStar('bgs', key, b);
+      favItems.bgs.set(key, { on: () => live.on && live.id === s.id, make: () => movingCard(s) });
+    }
+    box.appendChild(w);
+    cards.set(s.id, { b, w, img, s, nm });
     hoverPlay(b, tile, s.id);
+  }
+  // A scene as a card among the wallpapers: ready wallpapers and favorites
+  function movingCard(s) {
+    const b = document.createElement('button'), tile = document.createElement('span'), img = document.createElement('img'), tag = document.createElement('span');
+    b.type = 'button';
+    b.className = 'pick';
+    b.title = s.desc;
+    b.setAttribute('aria-label', s.name);
+    tile.className = 'liveTile';
+    img.alt = '';
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    img.src = `presets/live/${s.id}.webp`;
+    tag.className = 'movingTag';
+    tag.textContent = 'Moving';
+    tile.append(img);
+    b.append(tile, tag);
+    b.addEventListener('click', () => select(s.id));
+    hoverPlay(b, tile, s.id, true);
+    return b;
+  }
+
+  // The moving ones in the ready wallpapers (popup.js READY_BGS): first in each of its groups
+  const MOVING = { Sweet: ['pandalar', 'ahtapotlar', 'ordekler'], Atmosphere: ['sisli-vadi', 'deniz-feneri', 'samanyolu-gol'], War: ['kusatma', 'ejder-atesi', 'cephe'] };
+  const moving = [];
+  for (const [group, ids] of Object.entries(MOVING)) {
+    const before = [...$('readyBgs').children].find((w) => w.dataset.group === group);
+    for (const s of ids.map((id) => Live.LIST.find((x) => x.id === id)).filter(Boolean)) {
+      const b = movingCard(s), wrap = withStar('bgs', 'live-' + s.id, b);
+      wrap.dataset.group = group;
+      wrap.hidden = before.hidden;
+      before.before(wrap);
+      moving.push({ b, id: s.id });
+    }
   }
 
   // Filter and "Show all": a short grid at first, the selected scene is always in it
-  const GROUPS = ['Dizgi', 'Cute', 'Nature', 'City and tech', 'Arcade', 'Japan', 'Your picture'];
+  const GROUPS = ['Dizgi', 'Cute', 'Atmosphere', 'War', 'Nature', 'City and tech', 'Arcade', 'Japan', 'Your picture'];
   const groups = GROUPS.filter((g) => Live.LIST.some((s) => s.group === g));
   const wide = matchMedia('(min-width: 520px)');
   let filter = '', open = false;
@@ -117,12 +171,12 @@
     return { b, g };
   });
   $('liveFilter').hidden = groups.length < 2;
-  const inFilter = (s) => !filter || s.group === filter;
+  const inFilter = (s) => offered(s) && (!filter || s.group === filter);
   function layout() {
     const first = wide.matches && document.body.classList.contains('wide') ? 10 : 9;
     const total = Live.LIST.filter(inFilter).length, fold = total > first + 1;
     let n = 0;
-    for (const { b, s } of cards.values()) b.hidden = !inFilter(s) || (++n > first && fold && !open && !(live.on && live.id === s.id));
+    for (const { w, s } of cards.values()) w.hidden = !inFilter(s) || (++n > first && fold && !open && !(live.on && live.id === s.id));
     for (const { b, g } of chips) { b.classList.toggle('active', g === filter); b.setAttribute('aria-pressed', String(g === filter)); }
     const more = $('liveMore');
     more.hidden = !fold;
@@ -141,7 +195,7 @@
   });
 
   // Resting the mouse on a card (or reaching it with the keyboard) plays its scene there, one card at a time
-  function hoverPlay(b, tile, id) {
+  function hoverPlay(b, tile, id, elsewhere) { // elsewhere: not one of this group's cards, "seen" says nothing about it
     let timer = 0, turn = 0, player = null, canvas = null;
     const leave = () => {
       clearTimeout(timer);
@@ -159,12 +213,12 @@
       hoverPlay.leave = leave;
       const mine = ++turn;
       timer = setTimeout(async () => {
-        if (!await loadScene(id) || mine !== turn || document.hidden || !seen) return;
+        if (!await loadScene(id) || mine !== turn || document.hidden || !(seen || elsewhere)) return;
         canvas = document.createElement('canvas');
         canvas.width = 320;
         canvas.height = 180;
         const c = canvas;
-        player = run(c, id, { react: false, bright: 0.9, image: usesPicture(id) && picture() ? picture().url : undefined }, () => { c.className = 'on'; });
+        player = run(c, id, { react: false, bright: 0.9, image: usesPicture(id) && picture() ? picture().url : undefined, fx: fxOf(id) }, () => { c.className = 'on'; });
         if (player) tile.appendChild(c);
       }, 300);
     };
@@ -176,10 +230,10 @@
   }
 
   // ---- Preview: the selected scene, moving, with buttons to try the reactions ----
-  let player = null, turn = 0, seen = false;
+  let player = null, turn = 0, seen = false, chain = 0; // chain: the B2B count tried with the buttons
   const opts = () => ({
     react: live.react, reactIn: live.reactIn, reactOut: live.reactOut, reactClear: live.reactClear, reactDanger: live.reactDanger, reactDrop: live.reactDrop,
-    strength: live.strength, bright: live.bright, color: live.color, image: usesPicture(live.id) && picture() ? picture().url : undefined
+    strength: live.strength, bright: live.bright, speed: live.speed, soft: live.soft, dim: live.dim, sat: live.sat, color: live.color, image: usesPicture(live.id) && picture() ? picture().url : undefined, fx: fxOf(live.id)
   });
   let film = { id: null, bytes: null }; // the last file read
   const giveVideo = async (to) => {
@@ -206,6 +260,8 @@
     old.replaceWith(c);
     if (!there) return;
     player = run(c, id, opts());
+    chain = 0;
+    for (const b of ['liveTryChain', 'liveTryBreak']) $(b).hidden = !(player && player.chained);
     giveVideo(player);
     $('liveNote').hidden = !!player;
   };
@@ -235,6 +291,15 @@
     });
   }
 
+  // Scenes that show the B2B chain: every press is 5 more, it stays until it is broken
+  for (const [id, more] of [['liveTryChain', 5], ['liveTryBreak', 0]]) {
+    $(id).addEventListener('click', () => {
+      if (!player || !player.chained) return;
+      if (!live.react) player.set({ react: true });
+      player.chain(chain = more ? Math.min(30, chain + more) : 0, !more);
+    });
+  }
+
   // ---- The player's own picture ----
   let pictureUrl = null;
   const showPicture = () => {
@@ -245,7 +310,12 @@
       if (img.getAttribute('src') !== src) { img.hidden = false; img.src = src; }
     }
     $('livePicNote').hidden = !live.on || !usesPicture(live.id) || !!pic;
-    const url = pic && pic.url + (pic.video ? pic.video.id : '');
+    const fx = fxOf(OWN), own = cards.get(OWN), s = sceneOf(live.id), mine = fxOf(live.id);
+    if (own) { own.nm.textContent = fx ? pic.name : own.s.name; own.b.title = (fx && fx.desc) || own.s.desc; }
+    $('liveDesc').textContent = mine ? [mine.desc, mine.by].filter(Boolean).join(' · ') || s.desc : s.desc;
+    $('liveColor').value = live.color || (mine && mine.color) || s.color;
+    layout();
+    const url = pic && pic.url + (pic.video ? pic.video.id : '') + (fx ? fx.glsl + fx.layers.join('') : '');
     if (!pic || !pic.video) film = { id: null, bytes: null };
     if (url === pictureUrl) return;
     pictureUrl = url;
@@ -269,7 +339,13 @@
       save(key !== 'on' ? 'Live background saved.' : live.on ? 'Live background turned on.' : 'Live background turned off.');
     });
   }
-  for (const [id, key] of [['liveStrength', 'strength'], ['liveBright', 'bright']]) {
+  for (const b of document.querySelectorAll('#liveEase [data-ease]')) {
+    b.addEventListener('click', () => {
+      live = { ...live, ...EASE[b.dataset.ease] };
+      save('Live background saved.');
+    });
+  }
+  for (const [id, key] of SLIDERS) {
     $(id).addEventListener('input', () => {
       $(id + 'Out').textContent = $(id).value + '%';
       live = { ...live, [key]: Number($(id).value) / 100 };
@@ -292,21 +368,25 @@
   });
 
   function render() {
-    const s = sceneOf(live.id);
     for (const [id, key] of switches) $(id).checked = !!live[key];
     $('liveSettings').hidden = !live.on;
     for (const id of ['liveIn', 'liveOut', 'liveClear', 'liveDanger', 'liveDrop', 'liveStrength']) $(id).disabled = !live.react;
-    for (const [id, key] of [['liveStrength', 'strength'], ['liveBright', 'bright']]) {
+    for (const b of document.querySelectorAll('#liveEase [data-ease]')) {
+      const on = Object.entries(EASE[b.dataset.ease]).every(([k, v]) => Math.abs(live[k] - v) < 0.01);
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', String(on));
+    }
+    for (const [id, key] of SLIDERS) {
       $(id).value = String(Math.round(live[key] * 100));
       $(id + 'Out').textContent = $(id).value + '%';
     }
     $('liveQuality').value = live.quality;
-    $('liveColor').value = live.color || s.color;
     $('liveColorOff').classList.toggle('active', !live.color);
-    $('liveDesc').textContent = s.desc;
     for (const [id, { b }] of cards) b.classList.toggle('active', live.on && id === live.id);
-    layout();
-    showPicture();
+    for (const { b, id } of moving) b.classList.toggle('active', live.on && id === live.id);
+    sceneCovers = live.on && !usesPicture(live.id);
+    renderFavs('bgs');
+    showPicture(); // also the order of the cards
     play();
   }
   const adopt = (v) => {

@@ -440,8 +440,15 @@
       if (document.hidden) { L.seenAt = 0; return; }
       if (L.steps < 3) easeLive(L, t);
       const iv = 1000 / L.fps;
-      if (t < L.next - iv * 0.25) return;
-      L.next = t - L.next > iv ? t + iv : L.next + iv; // the target moves by whole intervals, so the average stays exact
+      const r = L.scene.rate ? L.scene.rate() : 0;
+      if (r > L.fps * 0.75 && r < L.fps * 1.15) {
+        // a video about as fast as the scene: draw when its next frame is there. By the clock, one in six was missed
+        if (L.scene.waiting() ? t < L.next - iv * 0.5 : t < L.next + iv * 0.5) return;
+        L.next = t + iv;
+      } else {
+        if (t < L.next - iv * 0.25) return;
+        L.next = t - L.next > iv ? t + iv : L.next + iv; // the target moves by whole intervals, so the average stays exact
+      }
       L.fresh = false;
       markLive(L);
     } catch (e) { failLive(e); }
@@ -475,6 +482,7 @@
     if (!L.ready) return false;
     const w = Math.round(L.w * L.scale / 2) * 2;
     if (L.canvas.width !== w) { L.canvas.width = w; L.canvas.height = Math.round(L.h * L.scale / 2) * 2; }
+    if (L.chained) try { readChain(L.scene); } catch (e) { L.chained = false; WARN('live background, B2B:', e); }
     L.scene.frame((performance.now() - L.t0) / 1000);
     L.fresh = true;
     L.stats.frames++;
@@ -588,7 +596,7 @@
       ctx.fillStyle = '#05060a';
       ctx.fillRect(0, 0, w, h);
       live = {
-        scene, canvas, blank: c.toDataURL('image/png'), fps, stats: st, items: new Set(), t0: performance.now(),
+        scene, canvas, chained: !!(scene.chained && opts.react), blank: c.toDataURL('image/png'), fps, stats: st, items: new Set(), t0: performance.now(),
         w, h, scale: 1, steps: 0, rest: 5, bad: 0, best: 1000, n: 0, late: 0, sum: 0, seenAt: 0, // easeLive
         used: 0, next: 0, running: false, fresh: false, ready: false, onLost: () => failLive(new Error('the graphics card let go of it'))
       };
@@ -633,6 +641,36 @@
     live.stats.hits++;
     for (let i = 0; i < h.length; i += 2) live.scene.hit(h[i], h[i + 1]);
   };
+  // ---- B2B chain ----
+  // For scenes that show it. The count is the one the game writes beside the board (stats.btb - 1). Whose: your own game while
+  // you play; otherwise the one you watch in full size (two side by side: the longer chain).
+  let ownBoard = null, chainNow = 0;
+  const seenBoards = new Map(); // board -> { n, lines }
+  const overBoard = (g) => !g.gsm || !g.gsm.stats || g.gsm.destroyed || !!(g.lm && g.lm.H && g.lm.H.stopgame);
+  const noteBoard = (g) => {
+    if (ownBoard === g || seenBoards.has(g)) return;
+    const own = g.iom.IsLocal();
+    if (!own && !(g.hm && g.hm.IsFullMode())) return;
+    if (overBoard(g)) return;
+    if (own) { ownBoard = g; seenBoards.clear(); } else if (ownBoard) return;
+    seenBoards.set(g, { n: 0, lines: 0 });
+  };
+  const readChain = (scene) => {
+    if (!seenBoards.size) { if (chainNow) scene.chain(chainNow = 0, false); return; }
+    let n = 0, broke = 0;
+    for (const [g, was] of seenBoards) {
+      if (overBoard(g) || (g !== ownBoard && !g.hm.IsFullMode())) { seenBoards.delete(g); if (g === ownBoard) ownBoard = null; continue; }
+      const s = g.gsm.stats, now = Math.max(0, (Number(s.btb) || 0) - 1), lines = Number(s.lines) || 0;
+      if (!s.btb && was.n && lines > was.lines) broke = Math.max(broke, was.n); // lost to a plain line clear, not by a retry or undo
+      was.n = now;
+      was.lines = lines;
+      if (now > n) n = now;
+    }
+    if (n === chainNow) return;
+    const mine = broke > 0 && broke >= chainNow;
+    chainNow = n;
+    scene.chain(n, mine);
+  };
   // Every board has an object with Play(name, …), written once as "game.sfx = …": from the first one we get its class.
   // Listening there and not to the sounds themselves tells boards apart (IsLocal = played on this keyboard), and it also works
   // with sounds that are muted or replaced.
@@ -642,6 +680,7 @@
     const play = p.Play;
     p.Play = function (name) {
       try {
+        if (live && live.chained) noteBoard(this.self);
         if (live && liveHits.has(name) && this.self.iom.IsLocal() && this.self.lm.H.soundSkipRate !== 0) liveHit(name);
       } catch (e) {
         if (!live || !live.hitError) { if (live) live.hitError = true; WARN('live background, hits:', e); }
@@ -1832,7 +1871,16 @@
   // NOTE: the game reads the setting TWICE at startup (Object.assign(rt, JSON.parse(userConfig)) runs
   // twice) and the second time rt.video is replaced with a new object. That's why the hook stays on and
   // every settings object that is read gets patched.
+  // The game's "BOARD ZOOM" (rt.video.zoom) goes the same way: with a board size set in the panel the game reads that one,
+  // and draws everything sharp at that size. 0 = the game's own setting.
   let forceColorShadow = false;
+  let boardZoom = 0;
+  // The game's own effects, held back ("Game effects" in the panel): the most each setting may be. A lower one of yours stays.
+  const FX_CAPS = {
+    soft: { particles: 0.3, shakiness: 0.35, bounciness: 0.5, bloom: 0.4, chroma: 0.15, flashwave: 0.3 },
+    strong: { particles: 0.1, shakiness: 0, bounciness: 0.2, bloom: 0, chroma: 0, flashwave: 0 }
+  };
+  let fxCaps = null;
   const patchedVideos = new WeakSet();
   const nativeParse = JSON.parse;
   let parseHooked = false;
@@ -1845,22 +1893,49 @@
   const patchVideoConfig = (r) => {
     if (patchedVideos.has(r.video)) return;
     const from = r.video, v = {};
-    let real = from.colorshadow;
+    let real = from.colorshadow, realZoom = from.zoom;
     try {
-      const keys = Object.keys(from);
-      const at = keys.indexOf('colorshadow');
-      for (const k of at < 0 ? keys : keys.slice(0, at)) v[k] = from[k];
-      Object.defineProperty(v, 'colorshadow', {
-        configurable: true,
-        enumerable: true,
-        get() {
-          if (!forceColorShadow) return real;
-          csArmed = true; // the game will give the ghost the piece color (tint) right after this
-          return true;
+      // (set: if you change it in the game's menu the real value is updated)
+      const ours = {
+        colorshadow: {
+          configurable: true,
+          enumerable: true,
+          get() {
+            if (!forceColorShadow) return real;
+            csArmed = true; // the game will give the ghost the piece color (tint) right after this
+            return true;
+          },
+          set(x) { real = x; }
         },
-        set(x) { real = x; } // if you change it in the game's menu the real value is updated
-      });
-      if (at >= 0) for (const k of keys.slice(at + 1)) v[k] = from[k];
+        zoom: {
+          configurable: true,
+          enumerable: true,
+          get() {
+            if (!boardZoom) return realZoom;
+            stats.zoomed = (stats.zoomed || 0) + 1;
+            return boardZoom;
+          },
+          set(x) { realZoom = x; }
+        }
+      };
+      const fx = {}; // the real values
+      for (const k of ready && !fxCaps ? [] : Object.keys(FX_CAPS.soft)) { // (before the settings are here: just in case)
+        fx[k] = from[k];
+        ours[k] = {
+          configurable: true,
+          enumerable: true,
+          get() {
+            const x = fx[k];
+            if (!fxCaps) return x;
+            stats.calmed = (stats.calmed || 0) + 1;
+            return parseFloat(x) <= fxCaps[k] ? x : fxCaps[k]; // (none saved: the game's default, always higher)
+          },
+          set(x) { fx[k] = x; }
+        };
+      }
+      for (const k of new Set([...Object.keys(from), ...Object.keys(ours)])) {
+        if (Object.prototype.hasOwnProperty.call(ours, k)) Object.defineProperty(v, k, ours[k]); else v[k] = from[k];
+      }
       // Keep the real value in the saved copy (not the value forced by the add-on)
       Object.defineProperty(v, 'toJSON', {
         configurable: true,
@@ -1869,6 +1944,8 @@
           const o = {};
           for (const k of Object.keys(this)) o[k] = this[k];
           o.colorshadow = real;
+          o.zoom = realZoom;
+          for (const k of Object.keys(fx)) o[k] = fx[k];
           return o;
         }
       });
@@ -2243,6 +2320,8 @@
   // with 2 players the two boards sit side by side at the same size; with 3+ your board is centered, the others always on the right.
   // With this setting on, while playing your board is always big in the center and the opponents are small,
   // spread left and right. While spectating the game's own layout stays. Quick Play is not touched.
+  // The board size (boardZoom) also needs this: the game's zoom scales the opponents beside your board as well. Smaller boards:
+  // opponents stay as large and where they were. Larger ones: they share the space that is left beside your board.
   let centerSelf = false;
   const patchedLayouts = new WeakSet();
 
@@ -2264,6 +2343,13 @@
 
     // Opponent positions: we compute the game's right-side layout with half the count and mirror it to the left
     // (right, left, right, left…). With 60+ players the game already spreads them to both sides; we don't touch that.
+    // (positions: 1 = half the screen's width at zoom 1; your board and its panels take 0.4 of it on each side)
+    const besideZoom = (spots) => {
+      const z = boardZoom;
+      if (!z || !Array.isArray(spots)) return spots;
+      const k = z > 1 ? (1 / z - 0.4) / 0.6 : 1 / z;
+      return spots.map((p) => ({ ...p, x: z > 1 ? (p.x < 0 ? -1 : 1) * (0.4 + (Math.abs(p.x) - 0.4) * k) : p.x * k, y: p.y * k, s: p.s * k }));
+    };
     proto._FitBesidesPlayer = function (count) {
       try {
         const side = Math.ceil(count / 2);
@@ -2277,13 +2363,14 @@
               if (out.length < count) out.push({ ...p, x: -p.x });
             }
             stats.layouts = (stats.layouts || 0) + 1;
-            return out;
+            return besideZoom(out);
           }
         }
       } catch (e) {
         WARN('could not compute board layout:', e);
       }
-      return origFit.apply(this, arguments);
+      const spots = origFit.apply(this, arguments);
+      try { return besideZoom(spots); } catch (_) { return spots; }
     };
 
     // In a 2-player match (Tetra League, 1v1 custom room) the game normally puts the two boards side by side.
@@ -2616,6 +2703,8 @@
   const uninstall = () => {
     stopLive();
     forceColorShadow = false;
+    boardZoom = 0;
+    fxCaps = null;
     restoreParse();
     Object.defineProperty(HTMLImageElement.prototype, 'src', desc);
     try {
@@ -2690,9 +2779,17 @@
       LOG('colored ghost:', ghostStyle.style);
       installGhostTintHook();
       prepareGhostStyle();
-    } else {
-      restoreParse(); // feature off: restore JSON.parse right away
     }
+    boardZoom = data && data.boardZoom > 0 ? Number(data.boardZoom) : 0;
+    if (boardZoom) {
+      LOG('board size:', boardZoom);
+      // The game works its scale out once at the start and again when the window changes size
+      const refit = () => window.dispatchEvent(new Event('resize'));
+      if (document.readyState === 'complete') refit(); else window.addEventListener('load', refit, { once: true });
+    }
+    fxCaps = (data && data.game && FX_CAPS[data.game.calmFx]) || null;
+    if (fxCaps) LOG('game effects held back:', data.game.calmFx);
+    if (!ghostStyle && !boardZoom && !fxCaps) restoreParse(); // features off: restore JSON.parse right away
     if (data && data.game && data.game.reloadGuard) {
       const l = data.lang && data.lang !== 'auto' ? data.lang : String(navigator.language || 'en').slice(0, 2).toLowerCase();
       installReloadGuard(l);
@@ -2702,7 +2799,7 @@
       skin: !!(skin && skin.minos), ghost: !!(ghostStyle || (skin && skin.ghost)), ghostStyle: !!ghostStyle, bg: !!(data && data.bg), live: !!(data && data.live),
       board: !!(board && (board.grid || board.gridAlpha < 0.999 || board.invert || board.blackBorder || board.bgColor)), garbage: !!garbage, fade: !!gbFade, theme: !!theme,
       stack: !!(board && board.stack), sfx: !!sfx, music: !!(data && data.music), skipEnd: !!(data && data.game && data.game.skipEnd),
-      centerSelf: !!(data && data.game && data.game.centerSelf), fpsCap: !!(data && data.game && data.game.fpsCap > 0)
+      zoom: !!boardZoom, calmFx: !!fxCaps, centerSelf: !!(data && data.game && data.game.centerSelf), fpsCap: !!(data && data.game && data.game.fpsCap > 0)
     };
     fpsCap = data && data.game && data.game.fpsCap > 0 ? Math.round(data.game.fpsCap) : 0;
     if (fpsCap) {
@@ -2710,10 +2807,8 @@
       installFpsCapHook();
     }
     centerSelf = !!(data && data.game && data.game.centerSelf);
-    if (centerSelf) {
-      LOG('own board centered');
-      installLayoutHook();
-    }
+    if (centerSelf) LOG('own board centered');
+    if (centerSelf || boardZoom) installLayoutHook();
     flush();
     applied = true;
     report('applied');

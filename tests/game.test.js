@@ -420,3 +420,74 @@ test('match labels: a text that changes or moves leaves nothing behind on the gr
   assert.ok(live.size <= 2, live.size + ' geometries left');
   assert.deepEqual(errors(), []);
 });
+
+const jsonOf = (p) => vm.runInContext('JSON', p.box);
+const CONFIG = JSON.stringify({ handling: {}, volume: {}, video: { graphics: 'high', colorshadow: false, zoom: 0.9, spin: true } });
+
+test('board size: the game reads ours, its own setting is kept in what it saves', () => {
+  const p = makePage();
+  const sent = [];
+  p.box.document.readyState = 'complete';
+  p.box.Event = class { constructor(type) { this.type = type; } };
+  p.box.dispatchEvent = (e) => sent.push(e.type);
+  const early = jsonOf(p).parse(CONFIG).video; // the game may read its settings before ours are there
+  assert.equal(early.zoom, 0.9);
+  p.send({ boardZoom: 1.25 });
+  assert.deepEqual(sent, ['resize']); // it works its scale out again
+  assert.equal(early.zoom, 1.25);
+  const v = jsonOf(p).parse(CONFIG).video; // and a second time
+  assert.equal(v.zoom, 1.25);
+  assert.equal(v.colorshadow, false);
+  assert.deepEqual(Object.keys(v), ['graphics', 'colorshadow', 'zoom', 'spin']);
+  assert.equal(JSON.parse(jsonOf(p).stringify(v)).zoom, 0.9);
+  v.zoom = '1.1'; // changed in the game's menu
+  assert.equal(v.zoom, 1.25);
+  assert.equal(JSON.parse(jsonOf(p).stringify(v)).zoom, '1.1');
+  assert.ok(p.stats.zoomed > 0 && p.stats.on.zoom);
+});
+
+test('board size: off, the game\'s own zoom is untouched and nothing is hooked', () => {
+  const p = makePage();
+  p.send({ boardZoom: null });
+  const v = jsonOf(p).parse(CONFIG).video;
+  assert.equal(v.zoom, 0.9);
+  assert.equal(Object.getOwnPropertyDescriptor(v, 'zoom').get, undefined);
+  assert.equal(vm.runInContext("'_presentation' in Object.prototype", p.box), false);
+});
+
+test('board size: opponents keep their place beside a smaller board and stay on the screen beside a larger one', () => {
+  const spots = [{ x: 0.5, y: -0.5, s: 0.3 }, { x: 1, y: 0.4, s: 0.3 }];
+  const run = (data) => {
+    const p = makePage();
+    p.box.document.readyState = 'loading';
+    p.send(data);
+    p.box.spots = spots;
+    return vm.runInContext(`(() => { class FFA { _Many() {} Refresh() {} _FitBesidesPlayer() { return spots; } }
+      const m = {}; m._presentation = new FFA(); return m._presentation._FitBesidesPlayer(2); })()`, p.box);
+  };
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is not ${b}`);
+  for (const p of [0, 1]) for (const k of ['x', 'y', 's']) near(run({ boardZoom: 0.5 })[p][k] * 0.5, spots[p][k]); // the same on the screen
+  const big = run({ boardZoom: 1.5 });
+  near(big[1].x * 1.5, 1); // the edge of the screen stays the edge
+  assert.ok(big[0].x > 0.4 && big[0].s < 0.3);
+  assert.equal(run({ game: { centerSelf: true } })[0].x, 0.5);
+});
+
+test('game effects: held back while the game runs, a lower setting and what the game saves stay the player\'s own', () => {
+  const config = JSON.stringify({ handling: {}, volume: {}, video: { particles: '0.6', shakiness: 0.2, bounciness: 1, bloom: 1, chroma: 0.5, zoom: 1 } });
+  const p = makePage();
+  const early = jsonOf(p).parse(config).video; // read before our settings are there
+  assert.equal(early.bloom, 1);
+  p.send({ game: { calmFx: 'soft' } });
+  for (const v of [early, jsonOf(p).parse(config).video]) {
+    assert.deepEqual([v.particles, v.shakiness, v.bounciness, v.bloom, v.chroma, v.flashwave, v.zoom], [0.3, 0.2, 0.5, 0.4, 0.15, 0.3, 1]);
+    assert.deepEqual(JSON.parse(jsonOf(p).stringify(v)), JSON.parse(config).video);
+    v.bloom = '0.9'; // changed in the game's menu
+    assert.equal(v.bloom, 0.4);
+    assert.equal(JSON.parse(jsonOf(p).stringify(v)).bloom, '0.9');
+  }
+  assert.ok(p.stats.calmed > 0 && p.stats.on.calmFx);
+  const off = makePage();
+  off.send({ game: { calmFx: null } });
+  assert.equal(Object.getOwnPropertyDescriptor(jsonOf(off).parse(config).video, 'bloom').get, undefined);
+});

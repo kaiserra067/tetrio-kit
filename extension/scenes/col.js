@@ -50,7 +50,7 @@ vec3 scene(vec2 p, vec2 q, float C) {
   if (gu > .01) { float du = fb2(vec2(ax * 3.4 - T * .9, p.y * 7. + ax * 2.)); c = mix(c, sun * (.30 + .45 * du), min(gu, 1.) * smoothstep(.34, .8, du) * smoothstep(.40, .72, p.y) * .75); }
   // the sandstorm: a wall of rolling dust
   if (li > .005) {
-    vec2 w = vec2(ax * 2.7 + T * .22, p.y * 2.7 + T * .06); float a = fb(w + sd * 7.), b = fb(w * 2.1 + vec2(a * 1.8, a - t * .10) + sd * 3.);
+    vec2 w = vec2(ax * 2.7 + T * .22, p.y * 2.7 + T * .06); float a = fb(w + sd * 7.), b = fb2(w * 2.1 + vec2(a * 1.8, a - t * .10) + sd * 3.);
     float fro = .98 - .52 * min(li, 1.15) + .10 * (1. - p.y), de = smoothstep(-.10, .13, ax - fro + (a - .45) * .46 + (b - .45) * .20) * smoothstep(0., .15, li);
     float fa = smoothstep(.22, .0, abs(ax - fro + (a - .45) * .46 - .03));
     vec3 du = mix(vec3(.21, .080, .045), mix(uAc, RED, .34) * vec3(.62, .66, .74), smoothstep(.28, .82, b * .8 + a * .3)) + mix(sun, RED, .35) * fa * b * b * .55;

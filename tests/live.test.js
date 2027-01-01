@@ -80,9 +80,9 @@ const LIVE = payload.buildFrom({ live: { on: true, id: 'uzay' } }).live;
 test('settings: cleaned, clamped, and part of the fingerprint', () => {
   assert.equal(payload.buildFrom({}).live, null);
   assert.equal(payload.buildFrom({ live: { on: false, id: 'uzay' } }).live, null);
-  assert.deepEqual(LIVE, { on: true, id: 'uzay', react: true, reactIn: true, reactOut: true, reactClear: true, reactDanger: true, reactDrop: false, strength: 0.7, bright: 0.8, quality: 'normal', color: null });
-  const odd = { on: true, id: '../akis', react: false, reactClear: false, reactDanger: 0, reactDrop: 'yes', strength: 9, bright: -1, quality: 'x', color: 'red' };
-  const want = { on: true, id: 'akis', react: false, reactIn: true, reactOut: true, reactClear: false, reactDanger: true, reactDrop: false, strength: 1, bright: 0.2, quality: 'normal', color: null };
+  assert.deepEqual(LIVE, { on: true, id: 'uzay', react: true, reactIn: true, reactOut: true, reactClear: true, reactDanger: true, reactDrop: false, strength: 0.7, bright: 0.8, speed: 1, soft: 0, dim: 0, sat: 1, quality: 'normal', color: null });
+  const odd = { on: true, id: '../akis', react: false, reactClear: false, reactDanger: 0, reactDrop: 'yes', strength: 9, bright: -1, speed: 0, soft: 7, dim: 'x', sat: -2, quality: 'x', color: 'red' };
+  const want = { on: true, id: 'akis', react: false, reactIn: true, reactOut: true, reactClear: false, reactDanger: true, reactDrop: false, strength: 1, bright: 0.2, speed: 0.2, soft: 1, dim: 0, sat: 0, quality: 'normal', color: null };
   assert.deepEqual(payload.buildFrom({ live: odd }).live, want);
   assert.deepEqual(clean({ live: odd }).data.live, want);
   assert.equal(clean({ live: 'x' }).data.live, undefined);
@@ -191,6 +191,27 @@ test('the frame limit holds on every screen, with a slower game, and nothing is 
   }
 });
 
+test('a video as fast as the scene: every one of its frames is drawn, and the scene does not get faster', async () => {
+  for (const [hz, rate, late] of [[60, 60, 0], [144, 60, 0], [180, 60, 0], [180, 60, 6], [240, 50, 0], [180, 30, 0], [360, 120, 0]]) {
+    let fresh = false, used = 0, came = 0;
+    const s = stub({ rate: () => rate, waiting: () => fresh, frame() { s.frames++; if (fresh) used++; fresh = false; } }), p = makePage(s.lib);
+    p.send({ live: LIVE });
+    const a = new p.BaseTexture(BG);
+    await tick();
+    a.draw();
+    s.frames = used = 0; fresh = false;
+    let due = 3;
+    for (let t = 0; t < 4000; t += 1000 / hz) {
+      if (t >= due) { if (fresh === false || rate < 70) came++; fresh = true; due += 1000 / rate + (came % 2 ? late : -late); }
+      p.step(1000 / hz); a.draw();
+    }
+    const fps = s.frames / 4;
+    assert.ok(fps <= 62, `${hz} Hz, video ${rate}: ${fps}`);
+    if (rate <= 60) assert.ok(used >= came - 4, `${hz} Hz, video ${rate} +-${late}: ${used} of ${came}`);
+    if (rate === 30) assert.ok(fps >= 58, String(fps)); // the effects stay at 60
+  }
+});
+
 test('the settings come after the game asked for the background', async () => {
   const s = stub(), p = makePage(s.lib);
   const bt = new p.BaseTexture(BG);
@@ -295,6 +316,56 @@ test('hits: a throwing scene does not reach the game; without reactions nothing 
   assert.equal(q.trap('sfx'), false);
 });
 
+test('B2B: only for a scene that shows it; your own board first, otherwise the one you watch; a break is a line clear, not a retry', async () => {
+  const board = (p, local, full = true) => {
+    const g = p.player(local);
+    g.gsm = { destroyed: false, stats: { btb: 0, lines: 0 } };
+    g.hm = { IsFullMode: () => full };
+    g.sfx.Play('move');
+    return g;
+  };
+  const start = async (over) => {
+    const chain = [], s = stub({ chained: true, chain: (n, broke) => chain.push([n, broke]), ...over }), p = makePage(s.lib);
+    p.send({ live: LIVE });
+    const bt = new p.BaseTexture(BG);
+    await tick();
+    bt.draw();
+    return { p, chain, go() { p.step(40); bt.draw(); return chain.splice(0); } };
+  };
+  const a = await start(), watched = board(a.p, false), tiny = board(a.p, false, false);
+  tiny.gsm.stats.btb = 50;
+  Object.assign(watched.gsm.stats, { btb: 7, lines: 20 });
+  assert.deepEqual(a.go(), [[6, false]]);
+  // your own game takes over; the other boards no longer count
+  const me = board(a.p, true);
+  watched.sfx.Play('move');
+  assert.deepEqual(a.go(), [[0, false]]);
+  Object.assign(me.gsm.stats, { btb: 11, lines: 40 });
+  assert.deepEqual(a.go(), [[10, false]]);
+  assert.deepEqual(a.go(), []); // nothing new, nothing sent
+  Object.assign(me.gsm.stats, { btb: 0, lines: 41 });
+  assert.deepEqual(a.go(), [[0, true]]);
+  Object.assign(me.gsm.stats, { btb: 12, lines: 60 });
+  a.go();
+  Object.assign(me.gsm.stats, { btb: 0, lines: 0 }); // started over
+  assert.deepEqual(a.go(), [[0, false]]);
+  Object.assign(me.gsm.stats, { btb: 12, lines: 60 });
+  a.go();
+  me.lm.H.stopgame = true; // the game is over: no break, and the watched board is free again
+  assert.deepEqual(a.go(), [[0, false]]);
+  watched.sfx.Play('move');
+  assert.deepEqual(a.go(), [[6, false]]);
+  // a scene without it is never asked, and a changed game doesn't stop the background
+  const b = await start({ chained: false });
+  board(b.p, true).gsm.stats.btb = 20;
+  assert.deepEqual(b.go(), []);
+  const c = await start(), odd = board(c.p, true);
+  Object.defineProperty(odd.gsm, 'stats', { get() { throw new Error('changed'); } });
+  c.go();
+  assert.equal(c.p.stats.live.failed, false);
+  assert.match(c.p.stats.errors.join(), /B2B/);
+});
+
 test('danger and drops: only when they are chosen', () => {
   const names = ['damage_alert', 'warning', 'hyperalert', 'harddrop'];
   const run = (over) => {
@@ -336,6 +407,45 @@ test('moving wallpaper: only the file\'s id goes to the game, bad ones are dropp
   assert.deepEqual(of(kept).bg.video, video);
   assert.deepEqual(of(kept).myBgs[0].video, video);
   assert.ok(!('video' in of(out).bg) && !('video' in of(out).myBgs[0]));
+});
+
+test('special wallpaper: a file is checked, its effects go to the game only with their own scene, and survive a backup', () => {
+  const { wallpaper } = require(path.join(EXT, 'clean.js'));
+  const glsl = 'vec3 scene(vec2 p, vec2 q, float C) { return pic(p); }';
+  const file = { rakit: 'wallpaper', v: 1, name: 'Gift', by: 'me', color: '#ff0000', warp: [1, 9, 'x'], glsl, image: PNG, layers: [PNG] };
+  const w = wallpaper(file);
+  assert.deepEqual(w, { name: 'Gift', url: PNG, video: null, fx: { glsl, color: '#ff0000', warp: [1, 5, 0], layers: [PNG], by: 'me', desc: '' } });
+  assert.deepEqual(wallpaper({ ...file, video: 'data:video/mp4;base64,AAAA' }).video, { type: 'video/mp4', data: 'AAAA' });
+  const out = 'https://example.com/a.png';
+  for (const bad of [{ rakit: 'x' }, { v: 2 }, { image: out }, { layers: [out] }, { layers: [PNG, PNG, PNG, PNG] }, { glsl: 'void main() {}' }, { glsl: glsl + ' '.repeat(70000) },
+    { video: 'https://example.com/a.mp4' }, { video: 'data:text/html;base64,AAAA' }, { video: 'data:video/mp4;base64,<b>' }]) assert.equal(wallpaper({ ...file, ...bad }), null, JSON.stringify(bad).slice(0, 80));
+  for (const bad of [null, [], 'x', {}]) assert.equal(wallpaper(bad), null);
+
+  const bg = { url: PNG, fx: w.fx }, get = (id, b = bg) => payload.buildFrom({ live: { on: true, id }, bg: b }).live;
+  assert.deepEqual(get('resim-ozel').fx, { glsl, color: '#ff0000', warp: [1, 5, 0], layers: [PNG] });
+  assert.ok(!('fx' in get('resim-su')) && !('fx' in get('uzay')) && !('fx' in get('resim-ozel', { url: PNG })));
+  assert.deepEqual(get('resim-ozel', { url: PNG, fx: { ...w.fx, layers: [out] } }).fx.layers, []);
+  const kept = clean({ bg, myBgs: [{ id: 'a', url: PNG, fx: w.fx }] }).data;
+  assert.deepEqual(kept.bg.fx, w.fx);
+  assert.deepEqual(kept.myBgs[0].fx, w.fx);
+  assert.ok(!('fx' in clean({ bg: { url: PNG, fx: { glsl: 5 } } }).data.bg));
+});
+
+test('special wallpaper: tools/wallpaper.js packs a folder', () => {
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'rakbg-')), put = (f, s) => fs.writeFileSync(path.join(dir, f), s);
+  const { pack } = require('../tools/wallpaper.js');
+  try {
+    put('wallpaper.json', '{"name":"Test"}');
+    put('scene.glsl', '// \u0131\u015f\u0131k\nvec3 scene(vec2 p, vec2 q, float C) { return pic(p) + lay1(p).rgb; }\n');
+    assert.throws(() => pack(dir), /image/);
+    put('image.png', 'x');
+    put('layer2.png', 'y');
+    assert.throws(() => pack(dir), /gap/);
+    put('layer1.webp', 'z');
+    const out = pack(dir);
+    assert.equal(out.layers.length, 2);
+    assert.ok(out.layers[0].startsWith('data:image/webp;base64,') && out.glsl.startsWith('vec3 scene'));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('a scene with your own picture falls back to that picture', async () => {
@@ -471,6 +581,15 @@ test('scenes: each file adds itself, and only sends what changed to the graphics
   calls = [];
   b.frame(100);
   assert.deepEqual(calls.filter((c) => c[0].startsWith('uniform')).map((c) => c[1]), ['uT']); // calm: only the clock moves
+  // easy on the eyes: slower clock, slower rise, and the shader is told
+  const last = (n) => values(n).pop();
+  b.set({ speed: 0.5, soft: 1, dim: 0.4, sat: 0.75 });
+  b.frame(100.1); const from = last('uT')[2];
+  b.frame(100.2);
+  assert.ok(Math.abs(last('uT')[2] - from - 0.05) < 1e-6);
+  assert.deepEqual(last('uE').slice(2), [1, 0.4, 0.25]);
+  const rise = (soft) => { b.set({ soft, strength: 0.7 }); for (let i = 0; i < 900; i++) b.frame(200 + soft * 100 + i / 60); b.hit('in', 1); b.frame(215.05 + soft * 100); return last('uL')[2]; };
+  assert.ok(rise(1) < rise(0) * 0.5);
   b.destroy();
   assert.equal(b.frame(101), false);
 });

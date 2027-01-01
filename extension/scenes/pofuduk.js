@@ -24,7 +24,7 @@ vec3 scene(vec2 p, vec2 q, float C) {
   float t = uT, T = uT + uW, er = min(uL.x, 1.), at = min(uL.y, 1.), hot = min(1., uL.z + uX.w), ax = abs(p.x), sd = p.x < 0. ? -1. : 1.;
   vec3 c = mix(vec3(.050, .040, .135), vec3(.36, .17, .30), smoothstep(.05, .95, p.y));
   c += vec3(.30, .13, .10) * exp(-sq((p.y - .88) * 3.4)) * .7 + stars(p, t) * smoothstep(.75, .3, p.y);
-  c += vec3(.20, .10, .22) * smoothstep(.45, .85, fb2(vec2(p.x * 1.6 + t * .008, p.y * 4.))) * .5;
+  c += vec3(.20, .10, .22) * smoothstep(.45, .85, vn(vec2(p.x * 2. + t * .008, p.y * 5.)) * .8 + .1) * .5;
   c += (vec3(1., .72, .86) * outw(length(q)) + RED * .7 * inw(length(q))) * .16 * C;
   // far bank of clouds
   float b0 = .90 - .28 * smoothstep(.1, 1., ax) - bank(p.x + t * .004, 5.) * .95;
@@ -37,11 +37,12 @@ vec3 scene(vec2 p, vec2 q, float C) {
     float d = length(z * vec2(.92, 1.)) - .72;
     d = min(d, length(z - vec2(-.78, .20)) - .50); d = min(d, length(z - vec2(.80, .17)) - .53); d = min(d, length(z - vec2(.36, -.42)) - .50); d = min(d, length(z - vec2(-.42, -.32)) - .46);
     float fy = z.y - .62; d = max(d, fy * .9);
+    c += vec3(.5, .3, .5) * exp(-max(d, 0.) * 7.) * .07 * smoothstep(-.02, .02, d); if (d * sz > .003) continue;
     vec3 body = mix(vec3(.86, .70, .90), vec3(.70, .74, .98), h) * mix(.96, .56, smoothstep(-.8, .7, z.y));
     body = mix(body, vec3(.95, .42, .46) * mix(.95, .6, smoothstep(-.8, .7, z.y)), er * .55) + .10 * smoothstep(-.25, -.02, d) * smoothstep(.3, -.6, z.y);
     vec2 fc = face((z - vec2(0., -.02)) * 1.45, er, 1.);
     body = mix(body, vec3(1., .42, .52), fc.y * (.45 + .45 * er)); body = mix(body, vec3(.22, .12, .27), fc.x * .9);
-    c = mix(c, body * .82, fl(d * sz)); c += vec3(.5, .3, .5) * exp(-max(d, 0.) * 7.) * .07 * smoothstep(-.02, .02, d);
+    c = mix(c, body * .82, fl(d * sz));
   }
   // near bank
   float b1 = 1.02 - .20 * smoothstep(.15, 1., ax) - bank(p.x - t * .007 + 3., 3.6) * .70;

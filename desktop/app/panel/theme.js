@@ -354,6 +354,8 @@
     a.click();
   });
 
+  window.ThemeApi = { build: (id) => build(id, theme.own) }; // for the ready profiles (profiles.js)
+
   const adopt = (saved) => {
     theme = { id: 'default', ...(saved || {}), own: { ...OWN, ...((saved && saved.own) || {}) } };
     render();

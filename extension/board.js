@@ -1,6 +1,6 @@
 // "Board" tab: grid opacity, background color, black frame, placed pieces.
 // Settings are kept in chrome.storage.local.board:
-// { gridAlpha: 0..1, invert: bool, blackBorder: bool, bgColor: '#rrggbb' | null,
+// { zoom: 0.5..1.5, gridAlpha: 0..1, invert: bool, blackBorder: bool, bgColor: '#rrggbb' | null,
 //   grid: { style, color, cell, cell2, custom, customSheet, size, every, lines, coloring, color2, baked },
 //   stack: { enabled, color, edge, keepGarbage, asGarbage } }
 (() => {
@@ -10,6 +10,7 @@
     ['#d9545b', 'Red'], ['#9460c2', 'Purple']
   ];
   const DEFAULTS = {
+    zoom: 1, // size of the whole board; 1 = the game's own "board zoom"
     gridAlpha: 1,
     invert: false,
     blackBorder: false,
@@ -385,6 +386,7 @@
       else [[0, 0, a], [1, 0, b], [0, 1, b], [1, 1, a]].forEach(([i, j, cell]) => x.drawImage(cell, i * CELL, j * CELL, CELL, CELL));
       return !own || own.baked ? c : tinted(c, g.color || color || '#ffffff');
     },
+    look: (o) => { const g = { ...DEFAULTS.grid, custom: board.grid.custom, customSheet: board.grid.customSheet, ...o }; bakeGrid(g); return g; }, // finished settings of a look
     color: () => board.grid.color,
     background: () => board.bgColor
   };
@@ -469,8 +471,8 @@
   }
 
   // The cell images sent to the game, for the style and options in use
-  function bakeGrid() {
-    const g = board.grid, st = styleById(g.style);
+  function bakeGrid(g = board.grid) {
+    const st = styleById(g.style);
     g.cell = g.cell2 = null;
     g.baked = false;
     if (!st.draw && !st.motif) return;
@@ -561,7 +563,103 @@
     label.addEventListener('drop', (e) => handleGridFile(e.dataTransfer.files[0]));
   })();
 
+  // ---- Board size, with a preview of the middle of your screen at its full height
+  const ZOOM = { min: 0.5, max: 1.5 };
+  const zoomOf = () => Math.min(ZOOM.max, Math.max(ZOOM.min, board.zoom || 1));
+  // How the game fits its 1600x800 stage into the window (30 px margins). The board is 300x600 of it, in the middle.
+  const stageScale = () => { const w = screen.width, h = screen.height; return (w - 60) / (h - 60) < 2 ? (w - 60) / 1600 : (h - 60) / 800; };
+  const STACK = ['..........', 'jjj..o.ss.', '.jzz.lsst.', 'zz.o.l.ttt']; // from the top down, one hole in every row
+  const SHEET_AT = { z: 0, l: 1, o: 2, s: 3, i: 4, j: 5, t: 6 };
+  let zoomParts = null, zoomVisible = false, zoomRun = 0;
+  function drawZoom(z) {
+    if (!zoomParts) return;
+    const { pic, cell, skin } = zoomParts, cv = $('zoomPreview'), x = cv.getContext('2d'), S = cv.width;
+    const px = S / screen.height, c = 30 * stageScale() * z * px, W = 10 * c, H = 20 * c, x0 = (S - W) / 2, y0 = (S - H) / 2;
+    x.imageSmoothingQuality = 'high';
+    x.fillStyle = '#0b0e16';
+    x.fillRect(0, 0, S, S);
+    if (pic) { // fills the screen like in the game; we see its middle
+      const w = screen.width * px, k = Math.max(w / pic.naturalWidth, S / pic.naturalHeight);
+      x.drawImage(pic, (S - pic.naturalWidth * k) / 2, (S - pic.naturalHeight * k) / 2, pic.naturalWidth * k, pic.naturalHeight * k);
+      x.fillStyle = '#0005';
+      x.fillRect(0, 0, S, S);
+    }
+    x.globalAlpha = 0.85;
+    x.fillStyle = board.bgColor || (board.invert ? '#ffffff' : '#000000');
+    x.fillRect(x0, y0, W, H);
+    x.globalAlpha = 0.45 * (board.gridAlpha ?? 1);
+    for (let j = 0; j < 20; j += 2) for (let i = 0; i < 10; i += 2) x.drawImage(cell, x0 + i * c, y0 + j * c, 2 * c, 2 * c);
+    x.globalAlpha = 1;
+    const block = (m, a, b) => {
+      const n = SHEET_AT[m];
+      if (skin) { const u = skin.naturalWidth / 256; x.drawImage(skin, (n % 5 * 48 + 1) * u, (Math.floor(n / 5) * 48 + 1) * u, 46 * u, 46 * u, a, b, c + 0.4, c + 0.4); } else { x.fillStyle = TETRIO_CELLS[n]; x.fillRect(a, b, c, c); }
+    };
+    STACK.forEach((r, j) => [...r].forEach((m, i) => { if (m !== '.') block(m, x0 + i * c, y0 + (20 - STACK.length + j) * c); }));
+    for (const [i, j] of [[4, 5], [3, 6], [4, 6], [5, 6]]) block('t', x0 + i * c, y0 + j * c);
+    const edge = board.blackBorder ? '#000000' : '#ffffff', t = Math.max(1.5, 0.1 * c);
+    // HOLD, NEXT and the frame
+    for (const [a, rows, pieces] of [[x0 - 5.3 * c, 4.2, ['i']], [x0 + W + 0.2 * c, 15.6, ['l', 'z', 'o', 's', 'j']]]) {
+      x.fillStyle = '#000000d0'; x.fillRect(a, y0, 5.1 * c, rows * c);
+      x.fillStyle = edge; x.fillRect(a, y0, 5.1 * c, 0.95 * c);
+      x.strokeStyle = edge; x.lineWidth = t; x.strokeRect(a + t / 2, y0 + t / 2, 5.1 * c - t, rows * c - t);
+      const shapes = { i: [[0, 0], [1, 0], [2, 0], [3, 0]], l: [[2, 0], [0, 1], [1, 1], [2, 1]], z: [[0, 0], [1, 0], [1, 1], [2, 1]], o: [[0, 0], [1, 0], [0, 1], [1, 1]], s: [[1, 0], [2, 0], [0, 1], [1, 1]], j: [[0, 0], [0, 1], [1, 1], [2, 1]] };
+      pieces.forEach((m, n) => { const w = Math.max(...shapes[m].map((q) => q[0])) + 1; for (const [i, j] of shapes[m]) block(m, a + (2.55 - w / 2 + i) * c, y0 + (1.6 + n * 2.85 + j) * c); });
+    }
+    x.fillStyle = edge;
+    x.fillRect(x0 - t, y0, t, H + t); x.fillRect(x0 + W, y0, t, H + t); x.fillRect(x0 - t, y0 + H, W + 2 * t, t);
+    if (Math.abs(z - 1) > 0.005) { // where 100% would be
+      const w = W / z, h = H / z;
+      x.setLineDash([7, 6]); x.lineWidth = 2; x.strokeStyle = '#ffb547';
+      x.strokeRect((S - w) / 2, (S - h) / 2, w, h);
+      x.setLineDash([]);
+    }
+  }
+  async function refreshZoom() {
+    if (!zoomVisible) return;
+    const run = ++zoomRun, load = (u) => (u ? imageFrom(u).catch(() => null) : null);
+    const { bg, live } = await chrome.storage.local.get(['bg', 'live']);
+    const own = await GridCells.inUse().catch(() => null);
+    const [pic, skin] = await Promise.all([
+      load(live && live.on && !String(live.id).startsWith('resim-') ? `presets/live/${live.id}.webp` : bg && bg.enabled !== false ? bg.url : null),
+      typeof currentSkinSheet === 'function' ? currentSkinSheet().catch(() => null) : null
+    ]);
+    if (run !== zoomRun) return;
+    let cell = own;
+    if (!cell) { // "Game"
+      cell = newCanvas(CELL * 2);
+      const x = cell.getContext('2d'), one = tinted(styleCells(styleById('lines'))[0], board.grid.color || '#ffffff');
+      each4((a, b) => x.drawImage(one, a, b));
+    }
+    zoomParts = { pic, skin, cell };
+    drawZoom(Number($('boardZoom').value) / 100);
+  }
+  function showZoom(pct) {
+    $('boardZoomOut').textContent = pct + '%';
+    document.querySelectorAll('.zoomQuick').forEach((b) => b.classList.toggle('active', Number(b.dataset.zoom) === pct));
+    // The name and the numbers under the board need about 90 more; beside it HOLD and NEXT, twice in a 1v1
+    $('boardZoomWarn').hidden = 690 * stageScale() * pct / 100 <= screen.height && 640 * stageScale() * pct / 100 <= screen.width / 2;
+    drawZoom(pct / 100);
+  }
+  async function setZoom(pct) {
+    const p = Math.round(Math.min(ZOOM.max * 100, Math.max(ZOOM.min * 100, pct)));
+    $('boardZoom').value = p;
+    showZoom(p);
+    if (p === Math.round(zoomOf() * 100)) return;
+    board.zoom = p / 100;
+    await save(p === 100 ? 'Board size: the game\'s own again. Reload the TETR.IO tab.' : `Board size set to ${p}%. Reload the TETR.IO tab.`);
+  }
+  $('boardZoom').addEventListener('input', () => showZoom(Number($('boardZoom').value)));
+  $('boardZoom').addEventListener('change', () => setZoom(Number($('boardZoom').value)));
+  $('boardZoomLess').addEventListener('click', () => setZoom(Number($('boardZoom').value) - 5));
+  $('boardZoomMore').addEventListener('click', () => setZoom(Number($('boardZoom').value) + 5));
+  document.querySelectorAll('.zoomQuick').forEach((b) => b.addEventListener('click', () => setZoom(Number(b.dataset.zoom))));
+  new IntersectionObserver((entries) => { zoomVisible = entries[entries.length - 1].isIntersecting; refreshZoom(); }).observe($('zoomPreview'));
+  document.addEventListener('boardchange', refreshZoom);
+  chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && (ch.skin || ch.bg || ch.live)) refreshZoom(); });
+
   function render() {
+    $('boardZoom').value = Math.round(zoomOf() * 100);
+    showZoom(Math.round(zoomOf() * 100));
     renderGridStyles();
     renderGridMore();
     renderGridColor();

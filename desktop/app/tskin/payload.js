@@ -117,13 +117,27 @@
     return out.grid || out.gridAlpha < 0.999 || out.invert || out.blackBorder || out.bgColor || out.stack ? out : null;
   };
 
+  // Size of the boards (board.zoom, 0.5 to 1.5): takes the place of the game's own "board zoom"; 1 = leave that alone
+  const pickZoom = (b) => {
+    const z = b && typeof b.zoom === 'number' && Number.isFinite(b.zoom) ? Math.min(1.5, Math.max(0.5, b.zoom)) : 1;
+    return Math.abs(z - 1) < 0.005 ? null : z;
+  };
+
   // Live background (livebg.js in the game): wins over the picture; that one is still sent, in case WebGL doesn't work
-  const LIVE_DEFAULT = { on: false, id: 'akis', react: true, reactIn: true, reactOut: true, reactClear: true, reactDanger: true, reactDrop: false, strength: 0.7, bright: 0.8, quality: 'normal', color: null };
+  const LIVE_DEFAULT = { on: false, id: 'akis', react: true, reactIn: true, reactOut: true, reactClear: true, reactDanger: true, reactDrop: false, strength: 0.7, bright: 0.8, speed: 1, soft: 0, dim: 0, sat: 1, quality: 'normal', color: null };
   // Scenes named "resim-…" draw the player's own picture (bg: also when the picture itself is turned off). Without a picture
   // there is nothing to draw: no live background.
   // The player's moving wallpaper (bg.video): only which file; inject.js asks for its bytes like for a song
   const pickVideo = (v) => (v && typeof v.id === 'string' && /^video-[\w-]{1,58}$/.test(v.id) && /^(video\/(mp4|webm)|image\/gif)$/.test(v.type)
     ? { video: { id: v.id, type: v.type } } : null);
+  // The effects of a wallpaper file (bg.fx): code for the graphics card only, which can't reach the page or the network
+  const pickFx = (f) => (f && typeof f.glsl === 'string' && f.glsl.length <= 65536 && /vec3\s+scene\s*\(/.test(f.glsl) ? {
+    fx: {
+      glsl: f.glsl, color: HEX.test(f.color || '') ? f.color : null,
+      warp: Array.isArray(f.warp) && f.warp.length === 3 && f.warp.every((n) => Number.isFinite(n) && n >= 0 && n <= 5) ? f.warp : [0, 0, 0],
+      layers: (Array.isArray(f.layers) ? f.layers : []).slice(0, 3).filter(isImg)
+    }
+  } : null);
   const pickLive = (l, bg) => {
     if (!l || l.on !== true) return null;
     const id = typeof l.id === 'string' && /^[a-z-]{1,40}$/.test(l.id) ? l.id : LIVE_DEFAULT.id;
@@ -135,9 +149,10 @@
       react: l.react !== false, reactIn: l.reactIn !== false, reactOut: l.reactOut !== false,
       reactClear: l.reactClear !== false, reactDanger: l.reactDanger !== false, reactDrop: l.reactDrop === true,
       strength: num(l.strength, 0, 1, LIVE_DEFAULT.strength), bright: num(l.bright, 0.2, 1, LIVE_DEFAULT.bright),
+      speed: num(l.speed, 0.2, 1, 1), soft: num(l.soft, 0, 1, 0), dim: num(l.dim, 0, 1, 0), sat: num(l.sat, 0, 1, 1), // easy on the eyes
       quality: ['low', 'normal', 'high'].includes(l.quality) ? l.quality : LIVE_DEFAULT.quality,
       color: HEX.test(l.color || '') ? l.color : null,
-      ...(own ? { image: bg.url, ...pickVideo(bg.video) } : null)
+      ...(own ? { image: bg.url, ...pickVideo(bg.video), ...(id === 'resim-ozel' ? pickFx(bg.fx) : null) } : null)
     };
   };
 
@@ -203,6 +218,7 @@
       bg: !(scene && scene.image) && bg && bg.enabled !== false && isImg(bg.url) ? { url: bg.url } : null,
       live: scene,
       board: pickBoard(board, theme),
+      boardZoom: pickZoom(board),
       theme: pickTheme(theme),
       garbage: pickGarbage(garbage),
       garbageFade: pickFade(garbage),
@@ -214,6 +230,7 @@
         skipEnd: !!(game && game.skipEnd),        // off by default (since 1.14)
         reloadGuard: !game || game.reloadGuard !== false, // F5 / Ctrl+R in a match needs a second press; on by default
         centerSelf: !!(game && game.centerSelf),  // off by default
+        calmFx: game && (game.calmFx === 'soft' || game.calmFx === 'strong') ? game.calmFx : null, // the game's own effects
         fpsCap: game && game.fpsCap > 0 ? Number(game.fpsCap) : 0, // 0 = unlimited (default)
         log: !!(game && game.log) // off by default
       }

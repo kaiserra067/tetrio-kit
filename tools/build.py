@@ -12,7 +12,7 @@ APP = os.path.join(ROOT, 'desktop', 'app')
 
 # extension/ is the source; the desktop version uses the same files
 PANEL = ['board.js', 'clean.js', 'combogen.js', 'general.js', 'i18n-data.js', 'i18n.js', 'icon48.png', 'icon128.png',
-         'live.js', 'livebg.js', 'music.js', 'payload.js', 'popup.html', 'popup.js', 'sfx.js', 'skinlib.js', 'theme.js']
+         'live.js', 'livebg.js', 'music.js', 'payload.js', 'popup.html', 'popup.js', 'profiles.js', 'sfx.js', 'skinlib.js', 'theme.js']
 TSKIN = ['gamelang-data.js', 'gamelang.js', 'inject.js', 'livebg.js', 'manifest.json', 'payload.js']
 
 
@@ -156,7 +156,7 @@ def check():
         if not os.path.exists(os.path.join(EXT, f)):
             bad.append(f'popup.html loads a missing file: {f}')
     ids = set(re.findall(r'\bid="([^"]+)"', html))
-    for f in ('popup.js', 'general.js', 'board.js', 'sfx.js', 'music.js', 'combogen.js'):
+    for f in ('popup.js', 'general.js', 'board.js', 'sfx.js', 'music.js', 'combogen.js', 'profiles.js'):
         for i in set(re.findall(r"\$\('([\w-]+)'\)", read(os.path.join(EXT, f)))):
             if i not in ids:
                 bad.append(f'{f} uses #{i}, which is not in popup.html')

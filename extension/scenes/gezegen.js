@@ -5,7 +5,7 @@ TSkinLive.add({
   glsl: `
 // one meteor: x = trail in the sky, y = light of its impact on the ground
 vec2 meteor(vec2 p, vec4 e, float k) {
-  float s = mod(k, 2.) < 1. ? e.w : -e.w, h = fract(e.z * 5.3 + k * .618), g = fract(h * 7.7 + .4), a = e.x - k * .075, on = smoothstep(k * .18, k * .18 + .15, e.y); if (a < 0. || on <= 0.) return vec2(0.);
+  float s = mod(k, 2.) < 1. ? e.w : -e.w, h = fract(e.z * 5.3 + k * .618), g = fract(h * 7.7 + .4), a = e.x - k * .075; if (e.y < .01 || a < 0. || a > 2.4) return vec2(0.); float on = smoothstep(k * .18, k * .18 + .15, e.y); if (on <= 0.) return vec2(0.);
   vec2 H = vec2(s * (.42 + .42 * h), .82 + .13 * g), d = normalize(vec2(-s * .42, 1.)), v = p - H; float fall = .30, l = dot(v, d) + (fall - a) * 2.6, w = abs(dot(v, vec2(-d.y, d.x)));
   float tr = exp(l * 6.) * step(l, 0.) * exp(-w * (230. - 90. * g)) * 1.5 * step(p.y, H.y) * smoothstep(fall + .45, fall, a), hd = exp(-length(vec2(l, w)) * 60.) * step(a, fall);
   float b = max(a - fall, 0.), r = length(v * vec2(1., 3.2)), im = step(fall, a) * smoothstep(0., .07, b) * (exp(-r * (9. + b * 10.)) * exp(-b * 2.2) * 1.3 + exp(-sq((r - b * .42) * 34.)) * exp(-b * 2.8) * .8);
@@ -24,8 +24,10 @@ vec2 crag(vec2 p, float sc, float seed, float lift) {
 vec3 scene(vec2 p, vec2 q, float C) {
   float t = uT, T = uT + uW, li = min(uL.x, 1.2), er = min(li, 1.), heat = uL.z, ax = abs(p.x), flare = min(1.4, uX.x * .7 + uX.w + heat * .3);
   vec3 ice = mix(uAc, vec3(.85, .95, 1.), .45), warm = vec3(1., .74, .46), vio = vec3(.42, .24, .72);
+  float hy = .805 - .035 * cos(p.x * 1.6), D = p.y - hy - (vn(vec2(p.x * 6., 8.)) - .5) * .014; vec3 c = vec3(0.), sky = mix(ice, RED, er * .55);
+  if (D <= 0.) {
   // sky
-  float neb = fb(p * vec2(2.1, 3.) + 4.); vec3 c = mix(vec3(.005, .007, .022), vec3(.022, .024, .070), smoothstep(0., .8, p.y)) + mix(vio, uAc, neb) * neb * neb * .15;
+  float neb = fb2(p * vec2(2.1, 3.) + 4.); c = mix(vec3(.005, .007, .022), vec3(.022, .024, .070), smoothstep(0., .8, p.y)) + mix(vio, uAc, neb) * neb * neb * .15;
   for (int i = 0; i < 2; i++) { float s = 30. + float(i) * 26.; vec2 g = p * s, id = floor(g); float h = h2(id + float(i) * 7.);
     if (h > .86) c += mix(vec3(1.), ice, h2(id + 1.)) * (1. - smoothstep(0., .085, length(fract(g) - .25 - .5 * vec2(h2(id + 3.), h2(id + 5.))))) * (.42 + .30 * sin(t * (.6 + h) + h * 90.)) * (h - .72) * 5.; }
   // a small moon far away
@@ -57,13 +59,14 @@ vec3 scene(vec2 p, vec2 q, float C) {
   c += mix(uAc, RED, er * .6) * exp(-max(r - 1., 0.) * 13.) * step(1., r) * (.05 + .13 * max(dot(v / R, L.xy), 0.));
   if (w.y >= 0.) c = mix(c, rc, den * .90);
   // the moon we stand on
-  float hy = .775 - .035 * cos(p.x * 1.6) + .03, ja = vn(p * vec2(60., 44.)) - .5; vec3 sky = mix(ice, RED, er * .55);
+  if (p.y > hy - .30 * smoothstep(.0, .75, ax) - .04) { float ja = vn(p * vec2(60., 44.)) - .5;
   for (int i = 0; i < 2; i++) {
     float f = float(i); vec2 m = crag(vec2(p.x, hy + f * .035 - p.y + ja * .007), 5.2 + f * 2.8, 4. + f * 5., mix(.05, .24, smoothstep(.12, .85, ax)) * (1. - f * .45));
     if (m.x > 0.) { float li2 = smoothstep(-.02, .02, m.y * -1. + (vn(vec2(m.y * 9., p.y * 40.)) - .5) * .16), rk = .6 + .8 * vn(vec2(p.x * 40. + p.y * 30., p.y * 26.));
       c = mix(vec3(.012, .018, .042), vec3(.105, .145, .225), li2) * rk * (1. - f * .15) + sky * (.05 * li2 + .12 * exp(-m.x * 60.) * li2) + sky * flare * li2 * .06; }
+  } }
   }
-  float D = p.y - hy - (vn(vec2(p.x * 6., 8.)) - .5) * .014; vec2 mt = vec2(0.);
+  vec2 mt = vec2(0.);
   if (li > .01 || uI0.x < 2.5) { mt = meteor(p, uI0, 0.) + meteor(p, uI0, 1.) + meteor(p, uI0, 2.) + meteor(p, uI0, 3.) + meteor(p, uI0, 4.) + meteor(p, uI1, 0.) + meteor(p, uI1, 1.) + meteor(p, uI1, 2.) + meteor(p, uI1, 3.) + meteor(p, uI1, 4.); }
   if (D > 0.) {
     float z = 1. / (D + .075); vec2 s = vec2(p.x * z * 1.7, z * 1.9); float a = vn(s + vn(s * 2.3) * .5), b = vn(s * 2.7 + 4.), sn = vn(s * 2.1 + vn(s * 5.) * .7), cr = pow(1. - abs(2. * a - 1.), 12.) + .5 * pow(1. - abs(2. * b - 1.), 16.);
